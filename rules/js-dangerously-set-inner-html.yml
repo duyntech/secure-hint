@@ -1,0 +1,18 @@
+rules:
+  - id: sh.js.dangerously-set-inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "dangerouslySetInnerHTML used with dynamic value without recognized sanitization."
+    metadata:
+      category: sast
+      confidence: needs_review
+      severity: high
+    patterns:
+      - pattern: |
+          <$EL dangerouslySetInnerHTML={{ __html: $HTML }} />
+      - pattern-not: |
+          <$EL dangerouslySetInnerHTML={{ __html: "..." }} />
+      - pattern-not: |
+          <$EL dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(...) }} />
+      - pattern-not: |
+          <$EL dangerouslySetInnerHTML={{ __html: sanitizeHtml(...) }} />

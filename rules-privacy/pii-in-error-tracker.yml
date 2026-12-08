@@ -1,0 +1,28 @@
+rules:
+  - id: sh.privacy.pii-in-error-tracker
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Error tracking configured to send default PII or user personal identifiers."
+    metadata:
+      category: privacy
+      confidence: confirmed
+      severity: medium
+    pattern-either:
+      - pattern: |
+          Sentry.init({
+            ...,
+            sendDefaultPii: true,
+            ...
+          })
+      - pattern: |
+          Sentry.setUser({
+            ...,
+            email: $EMAIL,
+            ...
+          })
+      - pattern: |
+          Sentry.setUser({
+            ...,
+            ip_address: $IP,
+            ...
+          })

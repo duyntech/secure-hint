@@ -1,0 +1,24 @@
+rules:
+  - id: sh.privacy.pii-in-log
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Potential personal data (PII) written to application logs."
+    metadata:
+      category: privacy
+      confidence: needs_review
+      severity: medium
+    pattern-either:
+      - pattern: console.log(..., $OBJ.email, ...)
+      - pattern: console.log(..., $OBJ.phone, ...)
+      - pattern: console.log(..., $OBJ.soDienThoai, ...)
+      - pattern: console.log(..., $OBJ.cccd, ...)
+      - pattern: console.log(..., $OBJ.cmnd, ...)
+      - pattern: console.log(..., $OBJ.idCard, ...)
+      - pattern: console.log(..., $OBJ.address, ...)
+      - pattern: console.log(..., $OBJ.diaChi, ...)
+      - pattern: console.log(..., $REQ.body, ...)
+      - pattern: $LOG.info(..., $OBJ.email, ...)
+      - pattern: $LOG.info(..., $OBJ.phone, ...)
+      - pattern: $LOG.info(..., $OBJ.cccd, ...)
+      - pattern: $LOG.info(..., $REQ.body, ...)
+      - pattern: $LOG.error(..., $REQ.body, ...)

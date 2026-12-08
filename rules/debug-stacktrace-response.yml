@@ -1,0 +1,20 @@
+rules:
+  - id: sh.debug.stacktrace-response
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Error stack trace or debug details returned directly in HTTP response."
+    metadata:
+      category: config
+      confidence: needs_review
+      severity: medium
+    pattern-either:
+      - pattern: |
+          $RES.status(...).json({ ..., stack: $ERR.stack, ... })
+      - pattern: |
+          $RES.json({ ..., stack: $ERR.stack, ... })
+      - pattern: |
+          $RES.send($ERR.stack)
+      - pattern: |
+          NextResponse.json({ ..., stack: $ERR.stack, ... }, ...)
+      - pattern: |
+          Response.json({ ..., stack: $ERR.stack, ... }, ...)

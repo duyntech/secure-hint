@@ -1,0 +1,18 @@
+rules:
+  - id: sh.supabase.service-role-client
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Supabase service_role key referenced in JavaScript/TypeScript code; normalizer classifies client vs server context."
+    metadata:
+      category: secret
+      confidence: needs_review
+      severity: critical
+    pattern-either:
+      - pattern: process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY
+      - pattern: import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY
+      - pattern: process.env.SUPABASE_SERVICE_ROLE_KEY
+      - pattern: import.meta.env.SUPABASE_SERVICE_ROLE_KEY
+      - pattern: createClient($URL, process.env.SUPABASE_SERVICE_ROLE_KEY, ...)
+      - pattern: createClient($URL, process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY, ...)
+      - pattern: createClient($URL, import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY, ...)
+      - pattern-regex: "sb_secret_[A-Za-z0-9_\\-]{20,}"

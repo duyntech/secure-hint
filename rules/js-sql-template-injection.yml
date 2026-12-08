@@ -1,0 +1,14 @@
+rules:
+  - id: sh.js.sql-template-injection
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Potential SQL injection via template literal interpolation in raw SQL query."
+    metadata:
+      category: sast
+      confidence: needs_review
+      severity: high
+    pattern-either:
+      - pattern: $DB.query(`...${$X}...`, ...)
+      - pattern: $DB.$queryRawUnsafe(`...${$X}...`, ...)
+      - pattern: $DB.$executeRawUnsafe(`...${$X}...`, ...)
+      - pattern: $DB.execute(`...${$X}...`, ...)

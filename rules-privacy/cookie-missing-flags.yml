@@ -1,0 +1,18 @@
+rules:
+  - id: sh.privacy.cookie-missing-flags
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Cookie set without explicit httpOnly: true and secure: true flags."
+    metadata:
+      category: privacy
+      confidence: needs_review
+      severity: medium
+    pattern-either:
+      - patterns:
+          - pattern: $RES.cookie($NAME, $VAL, { ... })
+          - pattern-not: |
+              $RES.cookie($NAME, $VAL, { ..., httpOnly: true, ..., secure: true, ... })
+      - patterns:
+          - pattern: $COOKIES.set($NAME, $VAL, { ... })
+          - pattern-not: |
+              $COOKIES.set($NAME, $VAL, { ..., httpOnly: true, ..., secure: true, ... })

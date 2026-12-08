@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal capability for SecureHint main window (no fs or shell plugin access for frontend)",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

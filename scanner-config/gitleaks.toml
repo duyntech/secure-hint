@@ -1,0 +1,6 @@
+title = "SecureHint Bundled Gitleaks Config"
+
+[extend]
+useDefault = true
+
+# Dynamic walker exclude paths are appended below into a temporary copy per scan.

@@ -1,0 +1,16 @@
+rules:
+  - id: sh.privacy.tracking-pixel
+    languages: [javascript, typescript]
+    severity: INFO
+    message: "Third-party tracking or advertising pixel detected; verify legal basis and user consent."
+    metadata:
+      category: privacy
+      confidence: needs_review
+      severity: low
+    pattern-either:
+      - pattern: fbq("track", ...)
+      - pattern: fbq("init", ...)
+      - pattern: ttq.track(...)
+      - pattern: gtag("config", ...)
+      - pattern: gtag("event", ...)
+      - pattern: hj(...)

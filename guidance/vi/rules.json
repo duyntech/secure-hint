@@ -1,0 +1,260 @@
+{
+  "sh.env.public-secret-value": {
+    "title": "Lộ giá trị bí mật trong biến môi trường public phía frontend",
+    "impact": "Các biến có tiền tố NEXT_PUBLIC_ hoặc VITE_ được nhúng thẳng vào mã JavaScript gửi xuống trình duyệt khi build. Bất kỳ ai mở DevTools đều có thể lấy được key này, kể cả khi file .env đã nằm trong .gitignore.",
+    "remediation": [
+      "Thu hồi (revoke) và tạo key mới (rotate) ngay trên trang quản trị của nhà cung cấp (chỉ xóa khỏi mã là chưa đủ nếu đã từng build hoặc deploy).",
+      "Đổi tên biến bỏ tiền tố NEXT_PUBLIC_ / VITE_ để biến chỉ tồn tại ở phía server.",
+      "Chuyển các lệnh gọi API cần key này sang backend route hoặc server action."
+    ]
+  },
+  "sh.env.public-secret-name": {
+    "title": "Tên biến nhạy cảm mang tiền tố NEXT_PUBLIC_ hoặc VITE_",
+    "impact": "Tên biến cho thấy đây có thể là thông tin bí mật, nhưng tiền tố public sẽ đóng gói giá trị này vào bundle frontend gửi tới mọi người dùng.",
+    "remediation": [
+      "Kiểm tra xem giá trị này có thực sự là bí mật không. Nếu có và đã từng deploy, hãy thu hồi và tạo lại key mới.",
+      "Bỏ tiền tố NEXT_PUBLIC_ / VITE_ và chỉ đọc biến này ở phía server.",
+      "Nếu giá trị cố ý công khai, đổi tên biến cho rõ ràng hơn."
+    ]
+  },
+  "sh.supabase.service-role-client": {
+    "title": "Tham chiếu Supabase service_role key trong mã phía client",
+    "impact": "Key service_role của Supabase bỏ qua toàn bộ Row Level Security (RLS) và có toàn quyền quản trị cơ sở dữ liệu. Lộ key này ra trình duyệt đồng nghĩa bất kỳ ai cũng có thể đọc, sửa hoặc xóa toàn bộ dữ liệu.",
+    "remediation": [
+      "Thu hồi (revoke) và tạo lại service_role key ngay trên Supabase Dashboard nếu key từng bị viết cứng hoặc gán qua biến public.",
+      "Chỉ dùng anon/publishable key ở client và phân quyền bằng Supabase Row Level Security (RLS).",
+      "Đưa toàn bộ thao tác cần service_role vào API route phía server hoặc Edge Function."
+    ],
+    "revoke_url": "https://supabase.com/dashboard/project/_/settings/api"
+  },
+  "sh.supabase.rls-disabled": {
+    "title": "Bảng trong schema public của Supabase chưa bật Row Level Security (RLS)",
+    "impact": "Các bảng trong schema public được mở qua API tự động của Supabase. Nếu chưa bật RLS, người dùng có anon key công khai có thể đọc hoặc chỉnh sửa dữ liệu trái phép tùy cấu hình quyền.",
+    "remediation": [
+      "Bật RLS trong một file migration mới: ALTER TABLE public.<ten_bang> ENABLE ROW LEVEL SECURITY;",
+      "Viết các chính sách CREATE POLICY rõ ràng cho SELECT, INSERT, UPDATE, DELETE.",
+      "Kiểm tra lại trạng thái thực tế trên Supabase Dashboard (công cụ chỉ kiểm tra các file migration hiện có)."
+    ]
+  },
+  "sh.firebase.rules-open-write": {
+    "title": "Firebase Security Rules mở quyền ghi công khai không điều kiện",
+    "impact": "Bất kỳ ai trên Internet đều có thể ghi đè, phá hỏng hoặc xóa dữ liệu Firebase của bạn, hoặc làm tăng đột biến chi phí lưu trữ/băng thông mà không cần đăng nhập.",
+    "remediation": [
+      "Thay rule ghi công khai hoặc rule test mode đang còn hạn bằng điều kiện xác thực (ví dụ: request.auth != null && request.auth.uid == userId).",
+      "Kiểm thử rule mới bằng Firebase Emulator Suite trước khi đưa lên production.",
+      "Triển khai ngay bằng lệnh firebase deploy --only firestore:rules (hoặc storage/database)."
+    ]
+  },
+  "sh.firebase.rules-open-read": {
+    "title": "Firebase Security Rules mở quyền đọc công khai không điều kiện",
+    "impact": "Bất kỳ ai trên Internet đều có thể đọc toàn bộ dữ liệu ở đường dẫn này mà không cần đăng nhập. Điều này có thể là cố ý cho dữ liệu công khai (như bài blog), nhưng sẽ gây lộ dữ liệu nếu chứa thông tin riêng tư.",
+    "remediation": [
+      "Xác nhận mọi tài liệu tại collection/đường dẫn này đều hoàn toàn công khai.",
+      "Nếu có dữ liệu riêng tư của người dùng, hãy giới hạn quyền đọc bằng điều kiện request.auth."
+    ]
+  },
+  "sh.firebase.rules-test-mode-expired": {
+    "title": "Rule test mode của Firebase đã hết hạn",
+    "impact": "Ngày hết hạn của rule test mode đã qua nên Firebase hiện đang chặn mọi truy cập. Đây không phải lỗ hổng bảo mật, nhưng ứng dụng có thể bị lỗi và việc gia hạn ngày sẽ mở công khai trở lại cơ sở dữ liệu.",
+    "remediation": [
+      "Không gia hạn ngày test mode.",
+      "Viết bộ Security Rules chuẩn dựa trên request.auth và quyền sở hữu dữ liệu rồi triển khai lại."
+    ]
+  },
+  "sh.cors.wildcard-credentials": {
+    "title": "Cấu hình CORS mở rộng đi kèm credentials: true",
+    "impact": "Cho phép mọi origin kèm cookie/thông tin xác thực có thể khiến website độc hại gửi yêu cầu thay mặt người dùng đang đăng nhập.",
+    "remediation": [
+      "Thay origin: '*' hoặc origin: true bằng danh sách trắng (allowlist) các domain frontend cụ thể được phép.",
+      "Chỉ bật credentials: true khi frontend thực sự cần gửi cookie hoặc header xác thực cross-origin."
+    ]
+  },
+  "sh.debug.stacktrace-response": {
+    "title": "Trả trực tiếp stack trace lỗi trong phản hồi HTTP",
+    "impact": "Trả stack trace thô ra client làm lộ đường dẫn tệp nội bộ, phiên bản thư viện và cấu trúc mã nguồn backend cho kẻ tấn công.",
+    "remediation": [
+      "Chỉ trả thông báo lỗi tổng quát và mã theo dõi (request ID) cho người dùng ở môi trường production.",
+      "Ghi chi tiết stack trace vào log phía server."
+    ]
+  },
+  "sh.js.dangerously-set-inner-html": {
+    "title": "Hiển thị HTML động qua dangerouslySetInnerHTML",
+    "impact": "Nếu dữ liệu từ người dùng hoặc nguồn ngoài đi vào dangerouslySetInnerHTML mà chưa được làm sạch, kẻ tấn công có thể chèn mã JavaScript độc hại (XSS).",
+    "remediation": [
+      "Ưu tiên dùng cú pháp JSX thông thường của React thay vì chèn HTML thô.",
+      "Nếu bắt buộc phải hiển thị HTML, hãy làm sạch trước bằng DOMPurify.sanitize(html) hoặc sanitizeHtml(html)."
+    ]
+  },
+  "sh.js.eval-or-new-function": {
+    "title": "Thực thi mã động bằng eval() hoặc new Function()",
+    "impact": "Chạy chuỗi động như mã JavaScript có thể dẫn đến thực thi mã tùy ý nếu bất kỳ phần nào của chuỗi chịu ảnh hưởng từ đầu vào người dùng.",
+    "remediation": [
+      "Thay eval() / new Function() bằng giải pháp an toàn như JSON.parse() hoặc bảng ánh xạ tường minh.",
+      "Tuyệt đối không truyền dữ liệu người dùng vào hàm thực thi mã động."
+    ]
+  },
+  "sh.js.sql-template-injection": {
+    "title": "Nguy cơ SQL Injection do nội suy chuỗi vào câu truy vấn thô",
+    "impact": "Ghép biến trực tiếp vào chuỗi SQL bằng ${...} cho phép kẻ tấn công thay đổi logic truy vấn, đọc trộm hoặc xóa dữ liệu trong cơ sở dữ liệu.",
+    "remediation": [
+      "Sử dụng truy vấn tham số hóa (placeholder $1, ?) hoặc query builder / tagged template an toàn của ORM.",
+      "Tránh dùng $queryRawUnsafe và $executeRawUnsafe với giá trị nội suy."
+    ]
+  },
+  "sh.docker.run-as-root": {
+    "title": "Container ở stage cuối chạy bằng quyền root",
+    "impact": "Chạy tiến trình trong container với quyền root làm tăng mức độ thiệt hại nếu ứng dụng bị chiếm quyền điều khiển.",
+    "remediation": [
+      "Thêm chỉ thị USER không phải root (ví dụ: USER node) ở stage cuối của Dockerfile.",
+      "Đảm bảo quyền đọc file ứng dụng phù hợp cho user non-root đó."
+    ]
+  },
+  "sh.secret.public-by-design": {
+    "title": "Key công khai theo thiết kế dành cho frontend",
+    "impact": "Key này được thiết kế để đặt ở phía trình duyệt. Bảo mật dữ liệu phụ thuộc hoàn toàn vào cơ chế phân quyền phía backend (Supabase RLS hoặc Firebase Security Rules).",
+    "remediation": [
+      "Không cần giấu key này, nhưng hãy kiểm tra kỹ rằng Supabase RLS hoặc Firebase Security Rules đã được bật và cấu hình chặt chẽ."
+    ]
+  },
+  "sh.dependency.vulnerable": {
+    "title": "Thư viện đang dùng có lỗ hổng bảo mật đã biết",
+    "impact": "Phiên bản thư viện trong lockfile có cảnh báo bảo mật đã công bố. Tùy cách ứng dụng sử dụng, lỗ hổng này có thể bị khai thác.",
+    "remediation": [
+      "Cập nhật thư viện (hoặc package trực tiếp kéo nó vào) lên phiên bản đã có bản vá.",
+      "Cập nhật lại lockfile và chạy quét lại bằng SecureHint để xác nhận đã xử lý.",
+      "Nếu chưa có bản vá, xem hướng dẫn giảm thiểu trong khuyến cáo hoặc cân nhắc thư viện thay thế."
+    ]
+  },
+  "sh.secret.aws_access_key": {
+    "title": "Phát hiện AWS Access Key trong dự án",
+    "impact": "Lộ khóa AWS có thể khiến kẻ tấn công truy cập tài nguyên cloud của bạn hoặc phát sinh chi phí ngoài ý muốn.",
+    "remediation": [
+      "Thu hồi (revoke) và tạo key mới (rotate) ngay trong AWS IAM (chỉ xóa khỏi mã là chưa đủ nếu đã từng commit hoặc chia sẻ).",
+      "Chuyển khóa sang biến môi trường hoặc IAM Role và không commit file .env lên Git."
+    ],
+    "revoke_url": "https://console.aws.amazon.com/iam/home#/security_credentials"
+  },
+  "sh.secret.stripe_live": {
+    "title": "Phát hiện Stripe live secret key",
+    "impact": "Secret key live của Stripe cho phép thực hiện giao dịch, hoàn tiền và truy cập dữ liệu thanh toán của khách hàng.",
+    "remediation": [
+      "Thu hồi và tạo lại key ngay trên Stripe Dashboard (chỉ xóa khỏi mã là chưa đủ nếu đã từng commit hoặc deploy).",
+      "Chỉ dùng pk_live_ ở frontend và giữ sk_live_ hoàn toàn ở phía server."
+    ],
+    "revoke_url": "https://dashboard.stripe.com/apikeys"
+  },
+  "sh.secret.openai": {
+    "title": "Phát hiện OpenAI API key",
+    "impact": "Bất kỳ ai có key này đều có thể gọi API tính phí vào tài khoản OpenAI của bạn.",
+    "remediation": [
+      "Thu hồi key ngay tại trang quản lý API keys của OpenAI và tạo key mới.",
+      "Lưu key mới trong biến môi trường phía server và không bao giờ đưa xuống mã frontend."
+    ],
+    "revoke_url": "https://platform.openai.com/api-keys"
+  },
+  "sh.secret.github_token": {
+    "title": "Phát hiện GitHub access token",
+    "impact": "Token GitHub bị lộ có thể bị lợi dụng để truy cập mã nguồn, workflow hoặc package của bạn.",
+    "remediation": [
+      "Thu hồi token ngay trong GitHub Developer Settings và tạo token mới với quyền tối thiểu.",
+      "Lưu token ngoài mã nguồn bằng biến môi trường hoặc trình quản lý bí mật."
+    ],
+    "revoke_url": "https://github.com/settings/tokens"
+  },
+  "sh.secret.supabase_service_role": {
+    "title": "Phát hiện Supabase service_role / secret key",
+    "impact": "Key này bỏ qua toàn bộ Row Level Security và cho phép toàn quyền quản trị cơ sở dữ liệu Supabase.",
+    "remediation": [
+      "Thu hồi và tạo key mới ngay trên Supabase Dashboard.",
+      "Chỉ lưu và sử dụng service_role key ở phía server, không commit lên Git."
+    ],
+    "revoke_url": "https://supabase.com/dashboard/project/_/settings/api"
+  },
+  "sh.secret.private_key": {
+    "title": "Phát hiện khóa bí mật mã hóa (Private Key)",
+    "impact": "Lộ private key làm mất an toàn xác thực, kết nối TLS/SSH hoặc chữ ký token của hệ thống.",
+    "remediation": [
+      "Thu hồi chứng chỉ hoặc khóa công khai tương ứng và tạo cặp khóa mới ngay lập tức.",
+      "Xóa file private key khỏi mã nguồn và nạp khóa từ kho lưu trữ an toàn khi chạy."
+    ]
+  },
+  "sh.secret.gcp_api_key": {
+    "title": "Phát hiện Google Cloud API key",
+    "impact": "API key Google không giới hạn quyền có thể bị lạm dụng để gọi các dịch vụ có tính phí trên tài khoản GCP của bạn.",
+    "remediation": [
+      "Tạo lại key mới hoặc thiết lập giới hạn chặt theo API và HTTP referrer/IP trong Google Cloud Console.",
+      "Nếu đây là apiKey web của Firebase, hãy đảm bảo đã cấu hình Firebase Security Rules và App Check."
+    ],
+    "revoke_url": "https://console.cloud.google.com/apis/credentials"
+  },
+  "sh.secret.generic": {
+    "title": "Phát hiện thông tin bí mật hoặc khóa xác thực",
+    "impact": "Thông tin bí mật nằm trong mã nguồn có thể bị trích xuất bởi bất kỳ ai có quyền truy cập repository hoặc gói build.",
+    "remediation": [
+      "Thu hồi (revoke) và tạo lại khóa mới ngay nếu đây là bí mật thật và từng được commit, chia sẻ hoặc deploy.",
+      "Chuyển sang biến môi trường cục bộ được Git bỏ qua hoặc dùng công cụ quản lý bí mật."
+    ]
+  },
+  "sh.privacy.third-party-sdk": {
+    "title": "Phát hiện SDK dịch vụ bên thứ ba (dấu hiệu PDPL)",
+    "impact": "SDK này có thể gửi dữ liệu người dùng tới nhà cung cấp bên thứ ba (nhà thầu phụ) hoặc máy chủ ở nước ngoài. Đây là tín hiệu thông tin để rà soát, không phải kết luận vi phạm pháp luật.",
+    "remediation": [
+      "Ghi nhận nhà cung cấp này vào danh sách nhà thầu phụ và xác nhận xem có gửi dữ liệu cá nhân hay không.",
+      "Nếu có truyền dữ liệu cá nhân ra nước ngoài, rà soát nghĩa vụ lập hồ sơ đánh giá tác động chuyển dữ liệu xuyên biên giới (Điều 20 Luật 91/2025/QH15 & Nghị định 356/2025/NĐ-CP)."
+    ]
+  },
+  "sh.privacy.cross-border-endpoint": {
+    "title": "Phát hiện endpoint/region dịch vụ ngoài Việt Nam (dấu hiệu PDPL)",
+    "impact": "Việc truyền hoặc lưu trữ dữ liệu cá nhân tại máy chủ nước ngoài có thể phát sinh nghĩa vụ về chuyển dữ liệu cá nhân xuyên biên giới.",
+    "remediation": [
+      "Xác nhận xem endpoint này có nhận dữ liệu cá nhân không và kiểm tra khu vực lưu trữ (region) của nhà cung cấp.",
+      "Cập nhật luồng dữ liệu này vào thỏa thuận xử lý dữ liệu (DPA) và hồ sơ đánh giá tác động nếu áp dụng."
+    ]
+  },
+  "sh.privacy.pii-in-log": {
+    "title": "Nguy cơ ghi dữ liệu cá nhân (PII) vào nhật ký (log)",
+    "impact": "Ghi email, số điện thoại, CCCD/CMND, địa chỉ hoặc toàn bộ req.body vào log làm tăng rủi ro rò rỉ dữ liệu và dễ khiến nhà cung cấp vô tình nhận dữ liệu cá nhân thật khi hỗ trợ/bảo trì sau bàn giao.",
+    "remediation": [
+      "Loại bỏ trường dữ liệu cá nhân khỏi câu lệnh log hoặc che/băm trước khi ghi.",
+      "Chỉ ghi mã định danh ẩn danh (userId) và mã yêu cầu (requestId) thay vì thông tin cá nhân thô."
+    ]
+  },
+  "sh.privacy.pii-in-error-tracker": {
+    "title": "Công cụ theo dõi lỗi cấu hình gửi dữ liệu cá nhân (PII)",
+    "impact": "Bật sendDefaultPii hoặc gắn email/IP người dùng sẽ gửi dữ liệu cá nhân sang dịch vụ theo dõi lỗi bên thứ ba (thường đặt máy chủ ở nước ngoài).",
+    "remediation": [
+      "Đặt sendDefaultPii: false và lọc bỏ trường dữ liệu cá nhân trong hook beforeSend.",
+      "Chỉ gửi mã ID nội bộ không nhận diện trực tiếp cá nhân trừ khi đã nêu rõ trong thông báo và thỏa thuận xử lý dữ liệu."
+    ]
+  },
+  "sh.privacy.tracking-pixel": {
+    "title": "Phát hiện mã theo dõi (tracking) hoặc quảng cáo bên thứ ba",
+    "impact": "Dùng pixel theo dõi hành vi để lập hồ sơ hoặc quảng cáo có thể phát sinh vai trò bên kiểm soát độc lập và cần căn cứ xử lý / sự đồng ý rõ ràng của người dùng.",
+    "remediation": [
+      "Xác định căn cứ xử lý hợp pháp và chỉ kích hoạt script theo dõi sau khi người dùng đồng ý (consent).",
+      "Công bố rõ các công cụ theo dõi bên thứ ba trong chính sách bảo vệ dữ liệu cá nhân."
+    ]
+  },
+  "sh.privacy.insecure-http-endpoint": {
+    "title": "Gọi API ra ngoài qua HTTP không mã hóa",
+    "impact": "Truyền dữ liệu qua http:// khiến dữ liệu cá nhân và token có thể bị nghe lén hoặc chỉnh sửa trên đường truyền.",
+    "remediation": [
+      "Chuyển toàn bộ địa chỉ API ngoài localhost sang https:// để mã hóa đường truyền bằng TLS."
+    ]
+  },
+  "sh.privacy.cookie-missing-flags": {
+    "title": "Cookie thiết lập thiếu cờ httpOnly hoặc secure",
+    "impact": "Cookie phiên/xác thực thiếu httpOnly hoặc secure dễ bị đánh cắp qua lỗi XSS hoặc bị lộ trên kết nối không mã hóa.",
+    "remediation": [
+      "Bật rõ ràng httpOnly: true, secure: true và sameSite ('lax' hoặc 'strict') cho cookie phiên đăng nhập."
+    ]
+  },
+  "sh.privacy.sensitive-local-storage": {
+    "title": "Lưu token hoặc dữ liệu cá nhân nhạy cảm trong localStorage",
+    "impact": "Dữ liệu trong localStorage có thể bị đọc bởi bất kỳ mã JavaScript nào chạy trên trang (kể cả XSS hoặc script bên thứ ba) và tồn tại lâu dài.",
+    "remediation": [
+      "Lưu token phiên đăng nhập trong cookie có cờ httpOnly và secure thay vì localStorage.",
+      "Tránh lưu trực tiếp thông tin định danh cá nhân (CCCD, số điện thoại, email) vào localStorage."
+    ]
+  }
+}

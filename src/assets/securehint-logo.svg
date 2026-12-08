@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="280" viewBox="0 0 960 280" role="img" aria-labelledby="title desc">
+  <title id="title">SecureHint logo — shield and hint spark</title>
+  <desc id="desc">A deep blue shield containing a clear lightbulb and a small blue spark, paired with the SecureHint wordmark.</desc>
+  <defs>
+    <linearGradient id="shieldBlue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#015C92"/>
+      <stop offset="1" stop-color="#2D82B5"/>
+    </linearGradient>
+    <linearGradient id="hintBlue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#53A7D8"/>
+      <stop offset="1" stop-color="#88CDF6"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Shield symbol -->
+  <path d="M132 20 224 55v69c0 67-36 111-92 139-56-28-92-72-92-139V55l92-35Z" fill="url(#shieldBlue)"/>
+  <path d="M132 43 204 70v54c0 52-26 87-72 112-46-25-72-60-72-112V70l72-27Z" fill="#FFFFFF"/>
+
+  <!-- Hint/lightbulb -->
+  <path d="M132 75c-27 0-47 20-47 46 0 18 9 30 21 42 8 8 12 16 12 27h28c0-11 4-19 12-27 12-12 21-24 21-42 0-26-20-46-47-46Z" fill="#2D82B5"/>
+  <path d="M118 196h28m-25 11h22" fill="none" stroke="#2D82B5" stroke-width="8" stroke-linecap="round"/>
+  <path d="M132 91v20m-10-10h20" fill="none" stroke="#BCE6FF" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Small discovery spark -->
+  <path d="m207 52 7 17 17 7-17 7-7 17-7-17-17-7 17-7 7-17Z" fill="url(#hintBlue)"/>
+
+  <!-- Wordmark -->
+  <text x="292" y="159" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="78" font-weight="700" letter-spacing="-2">
+    <tspan fill="#015C92">Secure</tspan><tspan fill="#2D82B5">Hint</tspan>
+  </text>
+</svg>

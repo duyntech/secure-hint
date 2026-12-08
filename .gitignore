@@ -1,0 +1,26 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Downloaded scanner binaries (fetched via scripts/fetch-scanners.ps1 using VERSIONS.json)
+src-tauri/resources/bin/
+
+# Local test artifacts & databases
+*.db
+*.db-shm
+*.db-wal
+.securehint-tmp/
+
+# Node / Frontend
+node_modules/
+dist/
+
+# Internal planning/design docs & local POC fixture (not committed)
+SecureHint.md
+TECH_DESIGN.md
+docs/
+tests/poc-fixture/
+
+# OS
+.DS_Store
+Thumbs.db

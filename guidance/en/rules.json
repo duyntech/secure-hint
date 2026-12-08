@@ -1,0 +1,260 @@
+{
+  "sh.env.public-secret-value": {
+    "title": "Secret exposed in public frontend environment variable",
+    "impact": "Variables prefixed with NEXT_PUBLIC_ or VITE_ are embedded into the browser JavaScript bundle at build time. Anyone inspecting your site can extract this key, even if the .env file is gitignored.",
+    "remediation": [
+      "Revoke and rotate this key immediately in the provider dashboard (deleting it from code is not enough if it was ever built or deployed).",
+      "Rename the variable without the NEXT_PUBLIC_ or VITE_ prefix so it stays server-only.",
+      "Move API calls that require this secret into a backend route or server action."
+    ]
+  },
+  "sh.env.public-secret-name": {
+    "title": "Sensitive variable name prefixed with NEXT_PUBLIC_ or VITE_",
+    "impact": "This variable name suggests a private credential, but its prefix exposes its value to every browser visitor when bundled.",
+    "remediation": [
+      "Confirm whether this value is truly a secret. If it is, revoke and rotate it if already deployed.",
+      "Remove the NEXT_PUBLIC_ or VITE_ prefix and only read it on the server.",
+      "If the value is intentionally public, rename the variable to clarify it is a public identifier."
+    ]
+  },
+  "sh.supabase.service-role-client": {
+    "title": "Supabase service_role key referenced in client-side code",
+    "impact": "The Supabase service_role key bypasses all Row Level Security (RLS) policies and grants full admin access to your database. Exposing it in browser code lets anyone read, modify, or delete all data.",
+    "remediation": [
+      "Revoke and rotate the service_role key immediately in Supabase Dashboard if it was ever hardcoded or exposed via a public env var.",
+      "Use the anon/publishable key in client code and enforce access control with Supabase Row Level Security (RLS).",
+      "Keep all service_role operations strictly inside server-side API routes or Edge Functions."
+    ],
+    "revoke_url": "https://supabase.com/dashboard/project/_/settings/api"
+  },
+  "sh.supabase.rls-disabled": {
+    "title": "Supabase table in public schema without Row Level Security (RLS)",
+    "impact": "Tables in the public schema are exposed through Supabase's auto-generated API. Without RLS enabled, anyone with your public anon key may be able to read or alter rows depending on database grants.",
+    "remediation": [
+      "Enable RLS in a new migration: ALTER TABLE public.<table_name> ENABLE ROW LEVEL SECURITY;",
+      "Add explicit CREATE POLICY rules restricting SELECT, INSERT, UPDATE, and DELETE to authorized users.",
+      "Verify the live table status in Supabase Dashboard (this check only inspects migration files)."
+    ]
+  },
+  "sh.firebase.rules-open-write": {
+    "title": "Firebase Security Rules allow unrestricted public write access",
+    "impact": "Anyone on the Internet can overwrite, corrupt, or delete your Firebase data or exhaust your billing quota without authenticating.",
+    "remediation": [
+      "Replace unconditional write rules or active test-mode dates with authenticated rules (e.g., request.auth != null && request.auth.uid == userId).",
+      "Test your updated rules using the Firebase Emulator Suite before deploying.",
+      "Deploy the updated rules immediately with firebase deploy --only firestore:rules (or storage/database)."
+    ]
+  },
+  "sh.firebase.rules-open-read": {
+    "title": "Firebase Security Rules allow unrestricted public read access",
+    "impact": "Anyone on the Internet can read all documents/files under this path without signing in. This may be intentional for public content, but exposes private user data if misapplied.",
+    "remediation": [
+      "Confirm whether every document under this path is strictly public data (such as blog posts).",
+      "If any private or user-specific data exists here, restrict read access using request.auth checks."
+    ]
+  },
+  "sh.firebase.rules-test-mode-expired": {
+    "title": "Firebase test-mode rule has expired",
+    "impact": "The test-mode expiration date has passed, so Firebase is currently denying all access. This is not a vulnerability, but extending the date would reopen your database publicly.",
+    "remediation": [
+      "Do not extend the test-mode date.",
+      "Write proper production Security Rules based on request.auth and document ownership, then deploy them."
+    ]
+  },
+  "sh.cors.wildcard-credentials": {
+    "title": "Permissive CORS origin combined with credentials: true",
+    "impact": "Allowing arbitrary origins with credentials enabled can permit malicious websites to make authenticated cross-origin requests on behalf of logged-in users.",
+    "remediation": [
+      "Replace origin: '*' or origin: true with an explicit allowlist of trusted frontend origins.",
+      "Only enable credentials: true if your frontend actually sends cookies or Authorization headers across origins."
+    ]
+  },
+  "sh.debug.stacktrace-response": {
+    "title": "Error stack trace returned in HTTP response",
+    "impact": "Returning raw stack traces exposes internal file paths, library versions, and code structure that help attackers map your backend.",
+    "remediation": [
+      "Return a generic error message and correlation ID to clients in production.",
+      "Log full stack traces only on the server side."
+    ]
+  },
+  "sh.js.dangerously-set-inner-html": {
+    "title": "Dynamic HTML rendered via dangerouslySetInnerHTML",
+    "impact": "If untrusted or user-controlled data reaches dangerouslySetInnerHTML without sanitization, attackers can inject malicious JavaScript (Cross-Site Scripting / XSS).",
+    "remediation": [
+      "Prefer standard React JSX rendering whenever possible.",
+      "If HTML rendering is required, sanitize the input first with DOMPurify.sanitize(html) or sanitizeHtml(html)."
+    ]
+  },
+  "sh.js.eval-or-new-function": {
+    "title": "Dynamic code execution via eval() or new Function()",
+    "impact": "Executing dynamically constructed strings as JavaScript can lead to arbitrary code execution if any part of the input is influenced by users or external data.",
+    "remediation": [
+      "Replace eval() / new Function() with safe alternatives such as JSON.parse() or explicit lookup maps.",
+      "Never pass user input into dynamic code evaluation."
+    ]
+  },
+  "sh.js.sql-template-injection": {
+    "title": "Potential SQL injection via template literal interpolation",
+    "impact": "Interpolating variables directly into raw SQL strings allows attackers to alter query logic, read unauthorized data, or modify/delete database tables.",
+    "remediation": [
+      "Use parameterized queries (e.g., $1, ? placeholders) or your ORM's safe tagged template / query builder.",
+      "Avoid $queryRawUnsafe and $executeRawUnsafe with interpolated values."
+    ]
+  },
+  "sh.docker.run-as-root": {
+    "title": "Container final stage runs as root user",
+    "impact": "Running a container as root increases the blast radius if the application is compromised.",
+    "remediation": [
+      "Add a non-root USER directive (e.g., USER node) in the final stage of your Dockerfile.",
+      "Ensure application files have appropriate read permissions for the non-root user."
+    ]
+  },
+  "sh.secret.public-by-design": {
+    "title": "Public-by-design frontend key detected",
+    "impact": "This key is designed to be used in browser code. Data security depends entirely on your backend access controls (Supabase RLS or Firebase Security Rules).",
+    "remediation": [
+      "No need to hide this key, but verify that Supabase RLS or Firebase Security Rules are enabled and properly restrict user access."
+    ]
+  },
+  "sh.dependency.vulnerable": {
+    "title": "Dependency with known security vulnerability",
+    "impact": "A package version listed in your lockfile has a published security advisory. Depending on how your app uses it, this could expose your application to attacks.",
+    "remediation": [
+      "Upgrade the package (or the direct dependency that pulls it in) to the suggested fixed version.",
+      "Regenerate your lockfile and re-run SecureHint to confirm the vulnerability is resolved.",
+      "If no patched version exists yet, review the advisory for workarounds or consider an alternative package."
+    ]
+  },
+  "sh.secret.aws_access_key": {
+    "title": "AWS Access Key detected in project",
+    "impact": "Exposed AWS credentials can allow unauthorized access to your cloud resources and unexpected billing charges.",
+    "remediation": [
+      "Revoke and rotate the key immediately in AWS IAM (deleting it from code is not enough if it was ever committed or shared).",
+      "Move credentials to environment variables or IAM roles and keep .env files out of version control."
+    ],
+    "revoke_url": "https://console.aws.amazon.com/iam/home#/security_credentials"
+  },
+  "sh.secret.stripe_live": {
+    "title": "Stripe live secret key detected",
+    "impact": "A live Stripe secret key grants access to charge customers, issue refunds, and read payment data.",
+    "remediation": [
+      "Roll/revoke this key immediately in the Stripe Dashboard (deleting it from code is not enough if ever committed or deployed).",
+      "Use only pk_live_ publishable keys on the frontend and keep sk_live_ strictly on the server."
+    ],
+    "revoke_url": "https://dashboard.stripe.com/apikeys"
+  },
+  "sh.secret.openai": {
+    "title": "OpenAI API key detected",
+    "impact": "Anyone with this key can make API calls billed to your OpenAI account and access organization resources.",
+    "remediation": [
+      "Revoke this key immediately in your OpenAI API keys page and generate a new one.",
+      "Store the new key in a server-side environment variable and never expose it to client code."
+    ],
+    "revoke_url": "https://platform.openai.com/api-keys"
+  },
+  "sh.secret.github_token": {
+    "title": "GitHub access token detected",
+    "impact": "An exposed GitHub token can allow unauthorized access to your repositories, workflows, or packages.",
+    "remediation": [
+      "Revoke this token immediately in GitHub Developer Settings and generate a new token with minimal scopes.",
+      "Store tokens outside source code using environment variables or secret managers."
+    ],
+    "revoke_url": "https://github.com/settings/tokens"
+  },
+  "sh.secret.supabase_service_role": {
+    "title": "Supabase service_role / secret key detected",
+    "impact": "This key bypasses all Row Level Security policies and grants full administrative access to your Supabase project.",
+    "remediation": [
+      "Rotate the key immediately in Supabase Dashboard.",
+      "Keep service_role keys strictly on the server and never commit them to version control."
+    ],
+    "revoke_url": "https://supabase.com/dashboard/project/_/settings/api"
+  },
+  "sh.secret.private_key": {
+    "title": "Private cryptographic key detected",
+    "impact": "An exposed private key compromises authentication, TLS/SSH trust, or token signing for your service.",
+    "remediation": [
+      "Revoke the associated certificate or public key and generate a fresh key pair immediately.",
+      "Remove the private key file from the repository and load keys from secure runtime storage."
+    ]
+  },
+  "sh.secret.gcp_api_key": {
+    "title": "Google Cloud API key detected",
+    "impact": "An unrestricted Google API key can be abused to consume paid GCP APIs billed to your account.",
+    "remediation": [
+      "Rotate the key or apply strict API and HTTP referrer / IP restrictions in Google Cloud Console.",
+      "If this is a Firebase web apiKey, ensure Firebase Security Rules and App Check are properly configured."
+    ],
+    "revoke_url": "https://console.cloud.google.com/apis/credentials"
+  },
+  "sh.secret.generic": {
+    "title": "Potential secret or credential detected",
+    "impact": "Hardcoded or committed secrets can be extracted by anyone with access to the repository or build artifacts.",
+    "remediation": [
+      "Revoke and rotate this credential immediately if it is real and has ever been committed, shared, or deployed.",
+      "Move it into a local environment variable ignored by Git or a dedicated secret manager."
+    ]
+  },
+  "sh.privacy.third-party-sdk": {
+    "title": "Third-party cloud / AI / analytics SDK detected (PDPL signal)",
+    "impact": "This SDK may transmit user or customer data to external service providers (sub-processors) or servers outside Vietnam. This is an informational signal, not a legal violation by itself.",
+    "remediation": [
+      "Document this provider in your sub-processor list and verify whether personal data is sent to it.",
+      "If personal data is transferred abroad, review cross-border data transfer impact assessment obligations (Article 20, Law 91/2025/QH15 & Decree 356/2025/ND-CP)."
+    ]
+  },
+  "sh.privacy.cross-border-endpoint": {
+    "title": "External or foreign-region service endpoint detected (PDPL signal)",
+    "impact": "Sending personal data to endpoints hosted outside Vietnam may trigger cross-border personal data transfer requirements.",
+    "remediation": [
+      "Confirm whether personal data flows through this endpoint and check the provider's hosting region.",
+      "Include this data flow in your Data Processing Agreement (DPA) and cross-border assessment if applicable."
+    ]
+  },
+  "sh.privacy.pii-in-log": {
+    "title": "Potential personal data (PII) written to logs",
+    "impact": "Logging personal data (email, phone, national ID, address, request bodies) increases breach impact and may expose real user data to support/maintenance staff receiving logs after handover.",
+    "remediation": [
+      "Remove personal data fields from log statements or mask/hash them before logging.",
+      "Log opaque user IDs and correlation IDs instead of raw personal attributes."
+    ]
+  },
+  "sh.privacy.pii-in-error-tracker": {
+    "title": "Error tracker configured to collect personal data (PII)",
+    "impact": "Enabling sendDefaultPii or attaching user emails/IPs sends personal data to third-party error monitoring services (often hosted abroad).",
+    "remediation": [
+      "Set sendDefaultPii: false and scrub personal fields in beforeSend hooks.",
+      "Pass only non-identifying internal user IDs to error trackers unless explicitly covered by your privacy notice and DPA."
+    ]
+  },
+  "sh.privacy.tracking-pixel": {
+    "title": "Third-party tracking or advertising pixel detected",
+    "impact": "Using behavioral tracking or ad pixels for profiling or marketing can create independent data controller responsibilities and typically requires clear notice and user consent.",
+    "remediation": [
+      "Verify the legal basis for this tracker and ensure the script only activates after user consent where required.",
+      "Disclose third-party trackers clearly in your privacy notice."
+    ]
+  },
+  "sh.privacy.insecure-http-endpoint": {
+    "title": "Unencrypted HTTP call to external endpoint",
+    "impact": "Transmitting data over plain http:// exposes personal data and tokens to interception or tampering in transit.",
+    "remediation": [
+      "Switch the endpoint URL to https:// so all data in transit is encrypted with TLS."
+    ]
+  },
+  "sh.privacy.cookie-missing-flags": {
+    "title": "Cookie set without explicit httpOnly and secure flags",
+    "impact": "Cookies missing httpOnly or secure can be stolen via XSS scripts or transmitted over unencrypted HTTP connections.",
+    "remediation": [
+      "Set httpOnly: true, secure: true, and an appropriate sameSite ('lax' or 'strict') on session and authentication cookies."
+    ]
+  },
+  "sh.privacy.sensitive-local-storage": {
+    "title": "Sensitive token or personal data stored in localStorage",
+    "impact": "Data in localStorage is accessible to any JavaScript running on the page (including XSS or third-party scripts) and persists indefinitely.",
+    "remediation": [
+      "Store session tokens in httpOnly, secure cookies instead of localStorage.",
+      "Avoid persisting raw personal identifiers (phone, email, national ID) in browser localStorage."
+    ]
+  }
+}

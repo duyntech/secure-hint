@@ -1,0 +1,14 @@
+rules:
+  - id: sh.privacy.sensitive-local-storage
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Sensitive token or personal data stored in browser localStorage."
+    metadata:
+      category: privacy
+      confidence: needs_review
+      severity: medium
+    patterns:
+      - pattern: localStorage.setItem("$KEY", $VAL)
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: "(?i)(token|jwt|auth|session|cccd|cmnd|phone|email|user)"

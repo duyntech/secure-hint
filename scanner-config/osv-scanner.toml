@@ -1,0 +1,2 @@
+# SecureHint Bundled OSV-Scanner Config (intentionally empty).
+# Passed via --config to override any untrusted osv-scanner.toml inside scanned projects.

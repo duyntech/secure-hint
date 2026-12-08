@@ -1,0 +1,16 @@
+rules:
+  - id: sh.js.eval-or-new-function
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Dynamic code execution via eval() or new Function()."
+    metadata:
+      category: sast
+      confidence: needs_review
+      severity: high
+    pattern-either:
+      - patterns:
+          - pattern: eval($X)
+          - pattern-not: eval("...")
+      - patterns:
+          - pattern: new Function(..., $X)
+          - pattern-not: new Function(..., "...")

@@ -1,0 +1,33 @@
+﻿{
+    "rules_version":  "0.1.0-poc",
+    "guidance_version":  "0.1.0-poc",
+    "scanners":  {
+                     "gitleaks":  {
+                                      "version":  "8.30.1",
+                                      "license":  "MIT",
+                                      "source":  "https://github.com/gitleaks/gitleaks",
+                                      "windows-x64":  {
+                                                          "url":  "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip",
+                                                          "sha256":  "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e"
+                                                      }
+                                  },
+                     "osv-scanner":  {
+                                         "version":  "2.7.1",
+                                         "license":  "Apache-2.0",
+                                         "source":  "https://github.com/google/osv-scanner",
+                                         "windows-x64":  {
+                                                             "url":  "https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_windows_amd64.exe",
+                                                             "sha256":  "7121dcf420aefbbf89a7f0050c4d3094e079ff93afd334dfc96f16b02ec85800"
+                                                         }
+                                     },
+                     "opengrep":  {
+                                      "version":  "2.1.0",
+                                      "license":  "LGPL-2.1",
+                                      "source":  "https://github.com/opengrep/opengrep",
+                                      "windows-x64":  {
+                                                          "url":  "https://github.com/opengrep/opengrep/releases/download/v2.1.0/opengrep_windows_x86.zip",
+                                                          "sha256":  "de250811f7209619e4fdafff55e5f13cb24a70c9cb0ea86435c2c92393ea04ab"
+                                                      }
+                                  }
+                 }
+}
