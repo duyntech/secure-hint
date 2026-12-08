@@ -64,6 +64,7 @@ export default function App() {
 
   // Check with AI (v0.2 BYOK)
   const [showAiSettings, setShowAiSettings] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
   const [aiKeyInput, setAiKeyInput] = useState("");
   const [aiKeySaved, setAiKeySaved] = useState(false);
   const [aiPreview, setAiPreview] = useState<AiPreviewPayload | null>(null);
@@ -570,6 +571,18 @@ export default function App() {
               {t.clearAll}
             </button>
           )}
+
+          <div className="sidebar-footer">
+            <div>
+              <strong>SecureHint</strong> v0.2.1 · © 2026 duyntech
+            </div>
+            <div>
+              MIT License ·{" "}
+              <button className="sidebar-footer-link" onClick={() => setShowAbout(true)}>
+                {t.aboutLicenses}
+              </button>
+            </div>
+          </div>
         </aside>
 
         <main className="main">
@@ -1149,6 +1162,62 @@ export default function App() {
                 onClick={() => void handleConfirmSendAi()}
               >
                 {aiLoading ? t.sendingAi : t.confirmSendAi}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showAbout && (
+        <div className="modal-backdrop" onClick={() => setShowAbout(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 style={{ margin: 0, color: "var(--brand-900)" }}>{t.aboutTitle}</h3>
+              <button className="modal-close" onClick={() => setShowAbout(false)}>
+                ×
+              </button>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <img src={logoSvg} alt="SecureHint" style={{ height: 42 }} />
+              <div>
+                <div style={{ fontWeight: 700, color: "var(--brand-900)" }}>SecureHint v0.2.1</div>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t.subtitle}</div>
+              </div>
+            </div>
+
+            <div className="modal-field">
+              <div className="section-label">{t.aboutAuthor}</div>
+              <div>
+                <strong>Copyright © 2026 duyntech</strong> — {t.aboutLicenseText}
+              </div>
+            </div>
+
+            <div className="modal-field">
+              <div className="section-label">{t.aboutRepo}</div>
+              <div>
+                <code>https://github.com/duyntech/secure-hint</code>
+              </div>
+            </div>
+
+            <div className="modal-field">
+              <div className="section-label">{t.aboutThirdParty}</div>
+              <ul className="remediation-list" style={{ fontSize: 13 }}>
+                <li>
+                  <strong>Gitleaks v8.30.1</strong> — MIT License
+                </li>
+                <li>
+                  <strong>OSV-Scanner v2.7.1</strong> — Apache-2.0 License
+                </li>
+                <li>
+                  <strong>Opengrep v2.1.0</strong> — LGPL-2.1 License
+                </li>
+              </ul>
+            </div>
+
+            <div className="modal-footer">
+              <button className="btn btn-primary" onClick={() => setShowAbout(false)}>
+                {t.close}
               </button>
             </div>
           </div>

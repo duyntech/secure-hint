@@ -158,6 +158,32 @@ button, select {
   gap: 10px;
 }
 
+.sidebar-footer {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sidebar-footer-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--brand-700);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sidebar-footer-link:hover {
+  color: var(--brand-900);
+  text-decoration: underline;
+}
+
 .sidebar-title {
   font-size: 11px;
   text-transform: uppercase;
