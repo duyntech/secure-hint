@@ -243,10 +243,12 @@
     ]
   },
   "sh.privacy.cookie-missing-flags": {
-    "title": "Cookie set without explicit httpOnly and secure flags",
-    "impact": "Cookies missing httpOnly or secure can be stolen via XSS scripts or transmitted over unencrypted HTTP connections.",
+    "title": "Auth cookie missing httpOnly or secure flag",
+    "impact": "Session/auth cookies without httpOnly can be read by JavaScript (including XSS payloads); without secure, or with secure: false, they can be sent over unencrypted HTTP.",
     "remediation": [
-      "Set httpOnly: true, secure: true, and an appropriate sameSite ('lax' or 'strict') on session and authentication cookies."
+      "Set httpOnly: true on every session/auth cookie (Express defaults to false when no options are passed).",
+      "Set secure: true in production. Deriving it from the environment, e.g. secure: process.env.NODE_ENV === 'production', is fine so local HTTP dev keeps working — but never hard-code secure: false.",
+      "Set sameSite ('lax' or 'strict') to reduce CSRF risk."
     ]
   },
   "sh.privacy.sensitive-local-storage": {

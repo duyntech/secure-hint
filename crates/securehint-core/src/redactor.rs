@@ -130,6 +130,17 @@ pub fn replace_secrets_with_placeholder(redacted_snippet: &str) -> String {
         .into_owned()
 }
 
+/// Returns the text inside a 1-based inclusive column span (same column semantics as
+/// `redact_column_span`). Used transiently for classification; never persisted.
+pub fn extract_column_span(line: &str, start_col_1based: usize, end_col_1based: usize) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    if chars.is_empty() || start_col_1based == 0 || start_col_1based > chars.len() {
+        return String::new();
+    }
+    let end_idx = std::cmp::min(end_col_1based, chars.len()).max(start_col_1based - 1);
+    chars[start_col_1based - 1..end_idx].iter().collect()
+}
+
 fn redact_column_span(line: &str, start_col_1based: usize, end_col_1based: usize) -> String {
     let chars: Vec<char> = line.chars().collect();
     if chars.is_empty() || start_col_1based == 0 || start_col_1based > chars.len() {

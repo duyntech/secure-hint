@@ -1,6 +1,6 @@
 ﻿{
-    "rules_version":  "0.1.0-poc",
-    "guidance_version":  "0.1.0-poc",
+    "rules_version":  "0.1.1",
+    "guidance_version":  "0.1.1",
     "scanners":  {
                      "gitleaks":  {
                                       "version":  "8.30.1",

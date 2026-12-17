@@ -1,3 +1,6 @@
+mod pnpm;
+
+use pnpm::PnpmGraph;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 
@@ -16,6 +19,8 @@ pub struct LockfileGraph {
     /// reverse adjacency: child_pkg -> set of parent_pkgs that depend on it
     parents: HashMap<String, HashSet<String>>,
     parsed: bool,
+    /// Version-aware workspace graph for pnpm-lock.yaml (takes precedence when present).
+    pnpm: Option<PnpmGraph>,
 }
 
 impl LockfileGraph {
@@ -55,14 +60,17 @@ impl LockfileGraph {
             }
         } else if name == "pnpm-lock.yaml" {
             if let Ok(raw) = std::fs::read_to_string(lockfile_path) {
-                parse_pnpm_lock_light(&raw, &mut graph);
+                graph.pnpm = PnpmGraph::parse(&raw);
             }
         }
 
         graph
     }
 
-    pub fn lookup(&self, package_name: &str) -> PackageLockInfo {
+    pub fn lookup(&self, package_name: &str, version: &str) -> PackageLockInfo {
+        if let Some(ref pnpm) = self.pnpm {
+            return pnpm.lookup(package_name, version);
+        }
         let is_in_prod = self.direct_deps.contains(package_name);
         let is_in_dev = self.direct_dev_deps.contains(package_name);
         let is_direct = if !self.direct_deps.is_empty() || !self.direct_dev_deps.is_empty() {
@@ -169,30 +177,6 @@ fn parse_npm_lock(val: &serde_json::Value, graph: &mut LockfileGraph) {
                     .entry(child.clone())
                     .or_default()
                     .insert(pkg_name.clone());
-            }
-        }
-    }
-}
-
-fn parse_pnpm_lock_light(raw: &str, graph: &mut LockfileGraph) {
-    // Lightweight extraction of `dev: true` blocks in pnpm-lock.yaml
-    let mut cur_pkg: Option<String> = None;
-    for line in raw.lines() {
-        let trimmed = line.trim();
-        if line.starts_with("  ") && !line.starts_with("    ") && trimmed.ends_with(':') {
-            let key = trimmed.trim_end_matches(':').trim_matches('\'').trim_matches('"');
-            let pkg = key
-                .trim_start_matches('/')
-                .split('@')
-                .next()
-                .unwrap_or(key)
-                .to_string();
-            if !pkg.is_empty() {
-                cur_pkg = Some(pkg);
-            }
-        } else if trimmed == "dev: true" {
-            if let Some(ref pkg) = cur_pkg {
-                graph.dev_flags.entry(pkg.clone()).or_insert(true);
             }
         }
     }

@@ -21,7 +21,14 @@ pub fn assign_fingerprints(findings: &mut [Finding]) {
 
         if f.category == Category::Dependency {
             if let Some(ref dep) = f.dependency_meta {
-                let payload = format!("vuln:{}\n{}\n{}", dep.vuln_id, norm_path, dep.package_name);
+                // Installed version is part of the identity: a lockfile can contain several
+                // versions of one package hit by the same advisory (e.g. glob 7.2.3 via a prod
+                // dependency and glob 13.0.6 via a dev tool). Without the version they collide,
+                // dedup merges them and one silently disappears from the report.
+                let payload = format!(
+                    "vuln:{}\n{}\n{}\n{}",
+                    dep.vuln_id, norm_path, dep.package_name, dep.installed_version
+                );
                 f.fingerprint = sha256_hex(&payload);
                 continue;
             }
@@ -89,6 +96,41 @@ mod tests {
             guidance_key: "sh.env.public-secret-value".into(),
             guidance: None,
         }
+    }
+
+    fn dep_finding(version: &str) -> Finding {
+        let mut f = dummy_finding(0, "");
+        f.category = Category::Dependency;
+        f.canonical_kind = "vuln:GHSA-c6wh-w8c3-cv3g".into();
+        f.location = Location {
+            rel_path: "pnpm-lock.yaml".into(),
+            line_start: None,
+            line_end: None,
+            redacted_snippet: None,
+        };
+        f.dependency_meta = Some(crate::models::DependencyMeta {
+            lockfile_path: "pnpm-lock.yaml".into(),
+            package_name: "glob".into(),
+            installed_version: version.into(),
+            fixed_version: None,
+            vuln_id: "GHSA-c6wh-w8c3-cv3g".into(),
+            aliases: vec![],
+            cvss_vector: None,
+            is_direct: None,
+            is_dev: None,
+            introduced_by: vec![],
+        });
+        f
+    }
+
+    #[test]
+    fn same_advisory_on_two_installed_versions_gets_distinct_fingerprints() {
+        let mut fs = vec![dep_finding("13.0.6"), dep_finding("7.2.3")];
+        assign_fingerprints(&mut fs);
+        assert_ne!(fs[0].fingerprint, fs[1].fingerprint);
+        // ...so dedup keeps both
+        let merged = crate::dedup::deduplicate_findings(fs);
+        assert_eq!(merged.len(), 2);
     }
 
     #[test]

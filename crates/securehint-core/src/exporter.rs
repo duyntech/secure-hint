@@ -1,4 +1,6 @@
-use crate::models::{DiffStatus, ScanStatus};
+use crate::models::{DiffStatus, Finding, ScanStatus, Severity};
+use crate::normalizer::DEV_DOWNGRADE_NOTE;
+use crate::report_items::{build_report_items, override_hint, DependencyGroup, ReportItem};
 use crate::scanners::ScannerStatus;
 use crate::store::StoredScanDetail;
 use anyhow::Result;
@@ -101,13 +103,23 @@ pub fn export_markdown(detail: &StoredScanDetail, lang: &str) -> String {
         );
     }
 
-    // Findings
+    // Findings (dependency advisories grouped per package, everything sorted by severity)
+    let items = build_report_items(&detail.findings);
     let _ = writeln!(
         out,
         "\n## {} ({})\n",
         if vi { "Phát hiện" } else { "Findings" },
-        detail.findings.len()
+        if items.len() == detail.findings.len() {
+            detail.findings.len().to_string()
+        } else if vi {
+            format!("{} phát hiện, gộp thành {} mục", detail.findings.len(), items.len())
+        } else {
+            format!("{} findings in {} items", detail.findings.len(), items.len())
+        }
     );
+    if !items.is_empty() {
+        let _ = writeln!(out, "{}\n", severity_summary(&items));
+    }
 
     if detail.findings.is_empty() {
         let _ = writeln!(
@@ -120,68 +132,11 @@ pub fn export_markdown(detail: &StoredScanDetail, lang: &str) -> String {
             }
         );
     } else {
-        for (i, f) in detail.findings.iter().enumerate() {
-            let title = f
-                .guidance
-                .as_ref()
-                .map(|g| g.title.as_str())
-                .unwrap_or(&f.rule_id);
-            let loc = match f.location.line_start {
-                Some(l) => format!("{}:{l}", f.location.rel_path),
-                None => f.location.rel_path.clone(),
-            };
-            let _ = writeln!(
-                out,
-                "### {}. [{:?} / {:?}] {}",
-                i + 1,
-                f.severity,
-                f.confidence,
-                title
-            );
-            let _ = writeln!(out, "- **Rule:** `{}` | **Diff:** `{:?}` | **State:** `{:?}`", f.rule_id, f.diff_status, f.user_state);
-            let _ = writeln!(out, "- **Location:** `{}` (Git: `{:?}`)", loc, f.git_context);
-            let _ = writeln!(out, "- **Severity reason:** {}", f.severity_reason);
-
-            if let Some(ref dep) = f.dependency_meta {
-                let _ = writeln!(
-                    out,
-                    "- **Package:** `{}@{}` | **Vuln:** `{}` | **Fixed:** `{}`",
-                    dep.package_name,
-                    dep.installed_version,
-                    dep.vuln_id,
-                    dep.fixed_version.as_deref().unwrap_or("none")
-                );
+        for (i, item) in items.iter().enumerate() {
+            match item {
+                ReportItem::Finding(f) => write_md_finding(&mut out, i + 1, f, vi),
+                ReportItem::Dependency(g) => write_md_dependency_group(&mut out, i + 1, g, vi),
             }
-
-            if let Some(ref snip) = f.location.redacted_snippet {
-                let _ = writeln!(out, "\n```text\n{}\n```", snip);
-            }
-
-            if let Some(ref g) = f.guidance {
-                let _ = writeln!(
-                    out,
-                    "\n**{}:** {}\n",
-                    if vi { "Tác động" } else { "Impact" },
-                    g.impact
-                );
-                let _ = writeln!(
-                    out,
-                    "**{}:**",
-                    if vi { "Hướng dẫn khắc phục" } else { "Remediation" }
-                );
-                for step in &g.remediation {
-                    let _ = writeln!(out, "- {step}");
-                }
-                if let Some(ref url) = g.revoke_url {
-                    let _ = writeln!(
-                        out,
-                        "- {}: {}",
-                        if vi { "Trang thu hồi key" } else { "Revoke key URL" },
-                        url
-                    );
-                }
-            }
-            let _ = writeln!(out);
         }
     }
 
@@ -359,7 +314,22 @@ pub fn export_html(detail: &StoredScanDetail, lang: &str) -> String {
     }
     let _ = writeln!(out, "</tbody></table>");
 
-    let _ = writeln!(out, "<h2>{} ({})</h2>", if vi { "Phát hiện" } else { "Findings" }, detail.findings.len());
+    let items = build_report_items(&detail.findings);
+    let _ = writeln!(
+        out,
+        "<h2>{} ({})</h2>",
+        if vi { "Phát hiện" } else { "Findings" },
+        if items.len() == detail.findings.len() {
+            detail.findings.len().to_string()
+        } else if vi {
+            format!("{} phát hiện, gộp thành {} mục", detail.findings.len(), items.len())
+        } else {
+            format!("{} findings in {} items", detail.findings.len(), items.len())
+        }
+    );
+    if !items.is_empty() {
+        let _ = writeln!(out, "<p style=\"font-size:13px\">{}</p>", md_inline_to_html(&severity_summary(&items)));
+    }
     if detail.findings.is_empty() {
         let _ = writeln!(
             out,
@@ -371,7 +341,14 @@ pub fn export_html(detail: &StoredScanDetail, lang: &str) -> String {
             }
         );
     } else {
-        for f in &detail.findings {
+        for item in &items {
+            let f = match item {
+                ReportItem::Finding(f) => *f,
+                ReportItem::Dependency(g) => {
+                    write_html_dependency_group(&mut out, g, vi);
+                    continue;
+                }
+            };
             let sev_cls = format!("sev-{}", format!("{:?}", f.severity).to_lowercase());
             let title = f.guidance.as_ref().map(|g| g.title.as_str()).unwrap_or(&f.rule_id);
             let loc = match f.location.line_start {
@@ -408,9 +385,326 @@ pub fn export_html(detail: &StoredScanDetail, lang: &str) -> String {
     out
 }
 
+fn severity_summary(items: &[ReportItem]) -> String {
+    [
+        Severity::Critical,
+        Severity::High,
+        Severity::Medium,
+        Severity::Low,
+        Severity::Info,
+    ]
+    .iter()
+    .map(|s| {
+        let n = items.iter().filter(|i| i.severity() == *s).count();
+        format!("**{s:?}:** {n}")
+    })
+    .collect::<Vec<_>>()
+    .join(" · ")
+}
+
+fn write_md_finding(out: &mut String, n: usize, f: &Finding, vi: bool) {
+    let title = f.guidance.as_ref().map(|g| g.title.as_str()).unwrap_or(&f.rule_id);
+    let loc = match f.location.line_start {
+        Some(l) => format!("{}:{l}", f.location.rel_path),
+        None => f.location.rel_path.clone(),
+    };
+    let _ = writeln!(out, "### {n}. [{:?} / {:?}] {}", f.severity, f.confidence, title);
+    let _ = writeln!(out, "- **Rule:** `{}` | **Diff:** `{:?}` | **State:** `{:?}`", f.rule_id, f.diff_status, f.user_state);
+    let _ = writeln!(out, "- **Location:** `{}` (Git: `{:?}`)", loc, f.git_context);
+    let _ = writeln!(out, "- **Severity reason:** {}", f.severity_reason);
+    if let Some(ref snip) = f.location.redacted_snippet {
+        let _ = writeln!(out, "\n```text\n{}\n```", snip);
+    }
+    write_md_guidance(out, f, vi);
+    let _ = writeln!(out);
+}
+
+fn write_md_guidance(out: &mut String, f: &Finding, vi: bool) {
+    let Some(ref g) = f.guidance else { return };
+    let _ = writeln!(out, "\n**{}:** {}\n", if vi { "Tác động" } else { "Impact" }, g.impact);
+    let _ = writeln!(out, "**{}:**", if vi { "Hướng dẫn khắc phục" } else { "Remediation" });
+    for step in &g.remediation {
+        let _ = writeln!(out, "- {step}");
+    }
+    if let Some(ref url) = g.revoke_url {
+        let _ = writeln!(out, "- {}: {}", if vi { "Trang thu hồi key" } else { "Revoke key URL" }, url);
+    }
+}
+
+/// Human-readable facts for a dependency group, shared by Markdown and HTML exports.
+struct DepGroupText {
+    title: String,
+    kind: String,
+    introduced_by: Option<String>,
+    upgrade: String,
+    extra_notes: Vec<String>,
+}
+
+fn dependency_group_text(g: &DependencyGroup, vi: bool) -> DepGroupText {
+    let count = g.findings.len();
+    let title = if vi {
+        format!("{}@{} — {} lỗ hổng", g.package, g.version, count)
+    } else {
+        format!("{}@{} — {} {}", g.package, g.version, count, if count == 1 { "advisory" } else { "advisories" })
+    };
+
+    let directness = match (g.is_direct, vi) {
+        (Some(true), true) => "Phụ thuộc trực tiếp",
+        (Some(false), true) => "Phụ thuộc gián tiếp",
+        (None, true) => "Không rõ trực tiếp/gián tiếp",
+        (Some(true), false) => "Direct dependency",
+        (Some(false), false) => "Transitive dependency",
+        (None, false) => "Direct/transitive unknown",
+    };
+    let usage = match (g.is_dev, vi) {
+        (Some(true), true) => "Chỉ dùng khi phát triển (dev) — mức độ đã hạ 1 bậc",
+        (Some(false), true) => "Có lên production",
+        (None, true) => "Không rõ dev/production",
+        (Some(true), false) => "Dev-only — severity lowered one level",
+        (Some(false), false) => "Ships to production",
+        (None, false) => "Dev/production unknown",
+    };
+
+    let introduced_by = if g.introduced_by.is_empty() {
+        None
+    } else {
+        Some(
+            g.introduced_by
+                .iter()
+                .map(|c| c.join(" > "))
+                .collect::<Vec<_>>()
+                .join(" | "),
+        )
+    };
+
+    let upgrade = match (&g.recommended_fix, g.breaking_upgrade, vi) {
+        (None, _, true) => "**Chưa có bản vá** cho các lỗ hổng này — xem khuyến cáo để có biện pháp giảm thiểu".to_string(),
+        (None, _, false) => "**No fixed version available** — see the advisories for mitigations".to_string(),
+        (Some(v), Some(true), true) => format!("`{v}` — ⚠️ **nâng phiên bản lớn** (không có bản vá trong nhánh `{}`), có thể không tương thích ngược; kiểm tra changelog trước khi nâng", major_line(g.version)),
+        (Some(v), Some(true), false) => format!("`{v}` — ⚠️ **major upgrade** (no fix on the `{}` line), may contain breaking changes; review the changelog first", major_line(g.version)),
+        (Some(v), Some(false), true) => format!("`{v}` — cùng nhánh, tương thích"),
+        (Some(v), Some(false), false) => format!("`{v}` — same release line, compatible"),
+        (Some(v), None, _) => format!("`{v}`"),
+    };
+
+    let mut extra_notes = Vec::new();
+    if g.recommended_fix.is_some() && g.unfixed_count > 0 {
+        extra_notes.push(if vi {
+            format!("{} lỗ hổng chưa có bản vá — xem khuyến cáo để giảm thiểu.", g.unfixed_count)
+        } else {
+            format!("{} advisory(ies) have no fix yet — see the advisory for mitigations.", g.unfixed_count)
+        });
+    }
+    if g.recommended_fix.is_some() && g.is_direct == Some(false) {
+        let hint = override_hint(g.lockfile);
+        extra_notes.push(if vi {
+            format!("Đây là phụ thuộc gián tiếp: nâng package trực tiếp kéo nó vào (xem *Kéo vào bởi*), hoặc ép phiên bản qua `{hint}` rồi chạy lại cài đặt.")
+        } else {
+            format!("Transitive dependency: upgrade the direct package that pulls it in (see *Introduced by*), or force the version via `{hint}` and reinstall.")
+        });
+    }
+
+    DepGroupText {
+        title,
+        kind: format!("{directness} · {usage}"),
+        introduced_by,
+        upgrade,
+        extra_notes,
+    }
+}
+
+/// "5.x" for 5.4.21, "0.10.x" for 0.10.14 (the semver-compatible line).
+fn major_line(version: &str) -> String {
+    let mut parts = version.split('.');
+    match (parts.next(), parts.next()) {
+        (Some("0"), Some(minor)) => format!("0.{minor}.x"),
+        (Some(major), _) => format!("{major}.x"),
+        _ => version.to_string(),
+    }
+}
+
+fn advisory_label(f: &Finding) -> String {
+    let Some(dep) = f.dependency_meta.as_ref() else {
+        return f.rule_id.clone();
+    };
+    match dep.aliases.iter().find(|a| a.starts_with("CVE-")) {
+        Some(cve) => format!("{} ({cve})", dep.vuln_id),
+        None => dep.vuln_id.clone(),
+    }
+}
+
+fn advisory_reason(f: &Finding) -> String {
+    f.severity_reason.replace(DEV_DOWNGRADE_NOTE, "").trim().to_string()
+}
+
+fn write_md_dependency_group(out: &mut String, n: usize, g: &DependencyGroup, vi: bool) {
+    let t = dependency_group_text(g, vi);
+    let git = g.findings[0].git_context;
+    let _ = writeln!(out, "### {n}. [{:?}] {}", g.max_severity, t.title);
+    let _ = writeln!(out, "- **Lockfile:** `{}` (Git: `{:?}`)", g.lockfile, git);
+    let _ = writeln!(out, "- **{}:** {}", if vi { "Loại" } else { "Type" }, t.kind);
+    if let Some(ref chain) = t.introduced_by {
+        let _ = writeln!(out, "- **{}:** `{}`", if vi { "Kéo vào bởi" } else { "Introduced by" }, chain);
+    }
+    let _ = writeln!(out, "- **{}:** {}", if vi { "Nâng lên" } else { "Upgrade to" }, t.upgrade);
+    for note in &t.extra_notes {
+        let _ = writeln!(out, "- {note}");
+    }
+
+    let _ = writeln!(out);
+    if vi {
+        let _ = writeln!(out, "| Mức độ | Lỗ hổng | Bản vá | Diff | Lý do |");
+    } else {
+        let _ = writeln!(out, "| Severity | Advisory | Fixed in | Diff | Reason |");
+    }
+    let _ = writeln!(out, "|---|---|---|---|---|");
+    for f in &g.findings {
+        let fixed = f
+            .dependency_meta
+            .as_ref()
+            .and_then(|d| d.fixed_version.as_deref())
+            .unwrap_or("—");
+        let _ = writeln!(
+            out,
+            "| {:?} | `{}` | `{}` | {:?} | {} |",
+            f.severity,
+            advisory_label(f),
+            fixed,
+            f.diff_status,
+            advisory_reason(f).replace('|', "\\|")
+        );
+    }
+
+    write_md_guidance(out, g.findings[0], vi);
+    let _ = writeln!(out);
+}
+
+fn write_html_dependency_group(out: &mut String, g: &DependencyGroup, vi: bool) {
+    let t = dependency_group_text(g, vi);
+    let sev_cls = format!("sev-{}", format!("{:?}", g.max_severity).to_lowercase());
+    let _ = writeln!(out, "<div class=\"finding\">");
+    let _ = writeln!(
+        out,
+        "<div><span class=\"badge {sev_cls}\">{:?}</span><code>sh.dependency.vulnerable</code></div>",
+        g.max_severity
+    );
+    let _ = writeln!(out, "<h3 style=\"margin:8px 0 4px\">{}</h3>", html_escape(&t.title));
+    let _ = writeln!(
+        out,
+        "<div style=\"font-size:12px;color:#4b6b84\">{} (Git: {:?}) · {}</div>",
+        html_escape(g.lockfile),
+        g.findings[0].git_context,
+        html_escape(&t.kind)
+    );
+    let _ = writeln!(out, "<ul style=\"font-size:13px\">");
+    if let Some(ref chain) = t.introduced_by {
+        let _ = writeln!(
+            out,
+            "<li><strong>{}:</strong> <code>{}</code></li>",
+            if vi { "Kéo vào bởi" } else { "Introduced by" },
+            html_escape(chain)
+        );
+    }
+    let _ = writeln!(
+        out,
+        "<li><strong>{}:</strong> {}</li>",
+        if vi { "Nâng lên" } else { "Upgrade to" },
+        md_inline_to_html(&t.upgrade)
+    );
+    for note in &t.extra_notes {
+        let _ = writeln!(out, "<li>{}</li>", md_inline_to_html(note));
+    }
+    let _ = writeln!(out, "</ul>");
+
+    let _ = writeln!(
+        out,
+        "<table><thead><tr><th>{}</th><th>{}</th><th>{}</th><th>Diff</th><th>{}</th></tr></thead><tbody>",
+        if vi { "Mức độ" } else { "Severity" },
+        if vi { "Lỗ hổng" } else { "Advisory" },
+        if vi { "Bản vá" } else { "Fixed in" },
+        if vi { "Lý do" } else { "Reason" }
+    );
+    for f in &g.findings {
+        let fixed = f
+            .dependency_meta
+            .as_ref()
+            .and_then(|d| d.fixed_version.as_deref())
+            .unwrap_or("—");
+        let _ = writeln!(
+            out,
+            "<tr><td>{:?}</td><td><code>{}</code></td><td><code>{}</code></td><td>{:?}</td><td>{}</td></tr>",
+            f.severity,
+            html_escape(&advisory_label(f)),
+            html_escape(fixed),
+            f.diff_status,
+            html_escape(&advisory_reason(f))
+        );
+    }
+    let _ = writeln!(out, "</tbody></table>");
+
+    if let Some(ref guide) = g.findings[0].guidance {
+        let _ = writeln!(out, "<p><strong>{}:</strong> {}</p>", if vi { "Tác động" } else { "Impact" }, html_escape(&guide.impact));
+        let _ = writeln!(out, "<ol>");
+        for step in &guide.remediation {
+            let _ = writeln!(out, "<li>{}</li>", html_escape(step));
+        }
+        let _ = writeln!(out, "</ol>");
+    }
+    let _ = writeln!(out, "</div>");
+}
+
+/// Minimal inline Markdown → HTML for our own generated strings: escapes HTML, then
+/// converts `**bold**`, `*italic*` and `` `code` ``.
+fn md_inline_to_html(s: &str) -> String {
+    let escaped = html_escape(s);
+    let mut out = String::with_capacity(escaped.len());
+    let (mut bold, mut italic, mut code) = (false, false, false);
+    let mut chars = escaped.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '`' => {
+                out.push_str(if code { "</code>" } else { "<code>" });
+                code = !code;
+            }
+            '*' if !code && chars.peek() == Some(&'*') => {
+                chars.next();
+                out.push_str(if bold { "</strong>" } else { "<strong>" });
+                bold = !bold;
+            }
+            '*' if !code => {
+                out.push_str(if italic { "</em>" } else { "<em>" });
+                italic = !italic;
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn major_line_formats() {
+        assert_eq!(major_line("5.4.21"), "5.x");
+        assert_eq!(major_line("0.10.14"), "0.10.x");
+    }
+
+    #[test]
+    fn inline_markdown_to_html_escapes_first() {
+        assert_eq!(
+            md_inline_to_html("**a** `<b>` *c*"),
+            "<strong>a</strong> <code>&lt;b&gt;</code> <em>c</em>"
+        );
+        // '*' inside code is literal
+        assert_eq!(md_inline_to_html("`a*b`"), "<code>a*b</code>");
+    }
 }

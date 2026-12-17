@@ -10,8 +10,10 @@ pub mod lockfile;
 pub mod models;
 pub mod native_checks;
 pub mod normalizer;
+pub mod report_items;
 pub mod redactor;
 pub mod scanners;
+pub mod secret_heuristics;
 pub mod source_reader;
 pub mod store;
 pub mod walker;
@@ -163,7 +165,7 @@ pub async fn run_scan(
         let graph = lock_graphs
             .entry(lf_path.clone())
             .or_insert_with(|| LockfileGraph::from_lockfile(&lf_path));
-        let info = graph.lookup(&o.package);
+        let info = graph.lookup(&o.package, &o.version);
         let rel_lf = normalize_rel_path(&walk.canonical_root, &lf_path);
 
         raw_findings.push(RawFinding {

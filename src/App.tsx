@@ -456,6 +456,14 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <img src={logoSvg} alt="SecureHint" className="brand-logo" />
+          <button
+            type="button"
+            className="brand-version"
+            title={`SecureHint v${__APP_VERSION__} · © 2026 duyntech — ${t.aboutTitle}`}
+            onClick={() => setShowAbout(true)}
+          >
+            v{__APP_VERSION__}
+          </button>
           <span className="sub">{t.subtitle}</span>
         </div>
 
@@ -574,7 +582,7 @@ export default function App() {
 
           <div className="sidebar-footer">
             <div>
-              <strong>SecureHint</strong> v0.2.1 · © 2026 duyntech
+              <strong>SecureHint</strong> v{__APP_VERSION__} · © 2026 duyntech
             </div>
             <div>
               MIT License ·{" "}
@@ -1181,7 +1189,7 @@ export default function App() {
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
               <img src={logoSvg} alt="SecureHint" style={{ height: 42 }} />
               <div>
-                <div style={{ fontWeight: 700, color: "var(--brand-900)" }}>SecureHint v0.2.1</div>
+                <div style={{ fontWeight: 700, color: "var(--brand-900)" }}>SecureHint v{__APP_VERSION__}</div>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t.subtitle}</div>
               </div>
             </div>

@@ -243,10 +243,12 @@
     ]
   },
   "sh.privacy.cookie-missing-flags": {
-    "title": "Cookie thiết lập thiếu cờ httpOnly hoặc secure",
-    "impact": "Cookie phiên/xác thực thiếu httpOnly hoặc secure dễ bị đánh cắp qua lỗi XSS hoặc bị lộ trên kết nối không mã hóa.",
+    "title": "Cookie xác thực thiếu cờ httpOnly hoặc secure",
+    "impact": "Cookie phiên/xác thực thiếu httpOnly có thể bị JavaScript (kể cả mã XSS) đọc trộm; thiếu secure hoặc secure: false thì cookie có thể bị gửi qua kết nối HTTP không mã hóa.",
     "remediation": [
-      "Bật rõ ràng httpOnly: true, secure: true và sameSite ('lax' hoặc 'strict') cho cookie phiên đăng nhập."
+      "Đặt httpOnly: true cho mọi cookie phiên/xác thực (Express mặc định là false nếu không truyền options).",
+      "Đặt secure: true trên production. Có thể lấy từ biến môi trường, ví dụ secure: process.env.NODE_ENV === 'production', để môi trường dev chạy HTTP vẫn hoạt động — nhưng không đặt cứng secure: false.",
+      "Đặt sameSite ('lax' hoặc 'strict') để giảm rủi ro CSRF."
     ]
   },
   "sh.privacy.sensitive-local-storage": {

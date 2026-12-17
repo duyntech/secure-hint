@@ -6,6 +6,7 @@ use crate::models::{
 };
 use crate::native_checks::env::extract_jwt_role;
 use crate::redactor::redact_snippet;
+use crate::secret_heuristics::{gitleaks_match_text, is_test_path, looks_like_placeholder_secret};
 use crate::source_reader::read_snippet_lines;
 use std::path::Path;
 use uuid::Uuid;
@@ -161,6 +162,21 @@ fn normalize_one(
         }
     }
 
+    // Secret likelihood signals, computed on the raw match in memory BEFORE redaction
+    // (the matched value itself is never stored).
+    let secret_hints = if raw.source == Source::Gitleaks {
+        let looks_placeholder = raw_lines.as_ref().is_some_and(|lines| {
+            let multi_line = matches!((raw.line_start, raw.line_end), (Some(s), Some(e)) if e > s);
+            looks_like_placeholder_secret(&gitleaks_match_text(lines, raw.secret_col_span, multi_line))
+        });
+        SecretHints {
+            in_test_file: is_test_path(&raw.rel_path),
+            looks_placeholder,
+        }
+    } else {
+        SecretHints::default()
+    };
+
     // Mandatory 2-layer redaction (for Git history findings, never read current disk file — use safe commit placeholder)
     let redacted_snippet = if raw.source == Source::GitleaksGit {
         let commit_info = raw
@@ -185,7 +201,7 @@ fn normalize_one(
 
     // Compute canonical_kind, severity, severity_reason, guidance_key
     let (canonical_kind, severity, confidence, severity_reason, guidance_key) =
-        classify_finding(&raw, git_state, is_supabase_form_b);
+        classify_finding(&raw, git_state, is_supabase_form_b, secret_hints);
 
     let final_rule_id = if raw.source == Source::Gitleaks || raw.source == Source::GitleaksGit {
         format!("sh.secret.{}", map_gitleaks_secret_type(&raw.rule_id))
@@ -219,10 +235,21 @@ fn normalize_one(
     })
 }
 
+/// Appended to a dependency finding's `severity_reason` when it was downgraded for being dev-only.
+pub const DEV_DOWNGRADE_NOTE: &str = " Downgraded one level because package is devDependencies only.";
+
+/// Signals that a Gitleaks match is probably not a real credential.
+#[derive(Debug, Clone, Copy, Default)]
+struct SecretHints {
+    in_test_file: bool,
+    looks_placeholder: bool,
+}
+
 fn classify_finding(
     raw: &RawFinding,
     git_state: GitContext,
     is_supabase_form_b: bool,
+    hints: SecretHints,
 ) -> (String, Severity, Confidence, String, String) {
     // Public-by-design emitted directly by native check
     if raw.rule_id == "sh.secret.public-by-design" {
@@ -266,7 +293,7 @@ fn classify_finding(
 
         if dep.and_then(|d| d.is_dev) == Some(true) {
             sev = sev.downgrade_one(Severity::Low);
-            reason.push_str(" Downgraded one level because package is devDependencies only.");
+            reason.push_str(DEV_DOWNGRADE_NOTE);
         }
 
         return (canonical, sev, Confidence::Confirmed, reason, "sh.dependency.vulnerable".into());
@@ -382,10 +409,33 @@ fn classify_finding(
             }
         };
 
+        // Likelihood adjustments (only ever downgrade; the finding is still reported):
+        //   placeholder value  -> Info / NeedsReview
+        //   test/fixture file  -> Low (Medium for high-impact types) / NeedsReview
+        //   generic rule       -> NeedsReview (pattern+entropy match, format not verified)
+        let (sev, conf, reason) = if hints.looks_placeholder {
+            (
+                Severity::Info,
+                Confidence::NeedsReview,
+                format!("Value looks like a placeholder/sample (sequential or repeated characters, `.repeat()`, or placeholder words); verify it is not a real secret. Original assessment: {reason}"),
+            )
+        } else if hints.in_test_file && sev > Severity::Info {
+            let test_sev = if is_high_impact { Severity::Medium } else { Severity::Low };
+            (
+                test_sev.min(sev),
+                Confidence::NeedsReview,
+                format!("Found in a test/fixture file; likely test data — verify it is not a real credential. Original assessment: {reason}"),
+            )
+        } else if secret_type == "generic" {
+            (sev, Confidence::NeedsReview, reason)
+        } else {
+            (sev, Confidence::Confirmed, reason)
+        };
+
         return (
             format!("secret:{secret_type}"),
             sev,
-            Confidence::Confirmed,
+            conf,
             reason,
             format!("sh.secret.{secret_type}"),
         );

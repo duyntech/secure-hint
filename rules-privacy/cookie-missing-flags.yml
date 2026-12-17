@@ -2,17 +2,39 @@ rules:
   - id: sh.privacy.cookie-missing-flags
     languages: [javascript, typescript]
     severity: WARNING
-    message: "Cookie set without explicit httpOnly: true and secure: true flags."
+    message: >-
+      Auth/session cookie set without httpOnly, or with secure missing / explicitly false.
     metadata:
       category: privacy
       confidence: needs_review
       severity: medium
-    pattern-either:
-      - patterns:
-          - pattern: $RES.cookie($NAME, $VAL, { ... })
-          - pattern-not: |
-              $RES.cookie($NAME, $VAL, { ..., httpOnly: true, ..., secure: true, ... })
-      - patterns:
-          - pattern: $COOKIES.set($NAME, $VAL, { ... })
-          - pattern-not: |
-              $COOKIES.set($NAME, $VAL, { ..., httpOnly: true, ..., secure: true, ... })
+      # Scope: only cookies whose name looks auth-related (token/session/...), because
+      # non-auth cookies (theme, locale) legitimately omit httpOnly. `secure` set from a
+      # variable (e.g. `secure: process.env.NODE_ENV === 'production'` or shorthand
+      # `secure`) is accepted: it is the standard way to keep local http dev working.
+      # Each flag is checked with its own pattern so property order does not matter.
+    patterns:
+      - pattern-either:
+          # Express: res.cookie(name, value[, options]) — httpOnly defaults to false
+          - pattern: $R.cookie($NAME, $VAL)
+          - pattern: $R.cookie($NAME, $VAL, $OPTS)
+          # Next.js: cookies().set / res.cookies.set(name, value[, options])
+          - pattern: cookies().set($NAME, $VAL)
+          - pattern: $R.cookies.set($NAME, $VAL)
+          - pattern: $C.set($NAME, $VAL, $OPTS)
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(sess|token|auth|sid|jwt|refresh|access|login|remember|csrf|xsrf|credential).*
+      - pattern-either:
+          # No options object at all
+          - pattern: $F($NAME, $VAL)
+          # Options object present but httpOnly not set to true
+          - patterns:
+              - pattern: $F($NAME, $VAL, {...})
+              - pattern-not: '$F($NAME, $VAL, {..., httpOnly: true, ...})'
+          # Options object present but secure missing
+          - patterns:
+              - pattern: $F($NAME, $VAL, {...})
+              - pattern-not: '$F($NAME, $VAL, {..., secure: $S, ...})'
+          # secure explicitly disabled
+          - pattern: '$F($NAME, $VAL, {..., secure: false, ...})'
