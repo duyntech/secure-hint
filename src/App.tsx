@@ -18,6 +18,13 @@ import {
 } from "lucide-react";
 import logoSvg from "./assets/securehint-logo.svg";
 import { Lang, strings } from "./i18n";
+import {
+  advisoryLabel,
+  buildListItems,
+  groupKeyOf,
+  majorLine,
+  type DependencyGroup,
+} from "./depGroups";
 import type {
   AiAdviceResponse,
   AiPreviewPayload,
@@ -153,7 +160,7 @@ export default function App() {
       ]);
       setProjects(p);
       setDetail(d);
-      setSelectedId(d?.findings[0]?.id ?? null);
+      setSelectedId(null);
     } catch (e) {
       setErrorMsg(String(e));
     } finally {
@@ -187,7 +194,7 @@ export default function App() {
       setProjects(p);
       setDetail(d);
       setRepoFilter("all");
-      setSelectedId(d?.findings[0]?.id ?? null);
+      setSelectedId(null);
     } catch (e) {
       setErrorMsg(String(e));
     } finally {
@@ -254,7 +261,7 @@ export default function App() {
         lang: settings.lang,
       });
       setDetail(d);
-      setSelectedId(d?.findings[0]?.id ?? null);
+      setSelectedId(null);
     } catch (e) {
       setErrorMsg(String(e));
     }
@@ -295,6 +302,29 @@ export default function App() {
         userState: nextState,
         note: null,
       });
+      const refreshed = await invoke<StoredScanDetail | null>("get_scan_detail", {
+        scanId: detail.scan_id,
+        lang: settings.lang,
+      });
+      setDetail(refreshed);
+    } catch (e) {
+      setErrorMsg(String(e));
+    }
+  }
+
+  /** Applies one user state to every advisory of a dependency group, then refreshes once. */
+  async function handleUpdateGroupState(findings: Finding[], nextState: UserFindingState) {
+    if (!detail) return;
+    try {
+      for (const f of findings) {
+        if (f.user_state === nextState) continue;
+        await invoke("set_finding_state", {
+          projectId: detail.project_id,
+          fingerprint: f.fingerprint,
+          userState: nextState,
+          note: null,
+        });
+      }
       const refreshed = await invoke<StoredScanDetail | null>("get_scan_detail", {
         scanId: detail.scan_id,
         lang: settings.lang,
@@ -446,10 +476,40 @@ export default function App() {
     });
   }, [detail, sevFilter, confFilter, repoFilter, showHidden]);
 
-  const selectedFinding = useMemo(
-    () => filteredFindings.find((f) => f.id === selectedId) ?? filteredFindings[0] ?? null,
-    [filteredFindings, selectedId]
-  );
+  // List items: dependency advisories grouped per package version, sorted by severity.
+  const listItems = useMemo(() => buildListItems(filteredFindings), [filteredFindings]);
+  const groupsByKey = useMemo(() => {
+    const m = new Map<string, DependencyGroup>();
+    for (const item of listItems) {
+      if (item.kind === "dependency") m.set(item.group.key, item.group);
+    }
+    return m;
+  }, [listItems]);
+
+  // `selectedId` holds either a finding id or a dependency group key ("dep:...").
+  // Default: the first list item.
+  const { selectedFinding, selectedGroup } = useMemo(() => {
+    const group = selectedId ? groupsByKey.get(selectedId) : undefined;
+    if (group) return { selectedFinding: null, selectedGroup: group };
+    const finding = filteredFindings.find((f) => f.id === selectedId);
+    if (finding) return { selectedFinding: finding, selectedGroup: null };
+    const first = listItems[0];
+    if (!first) return { selectedFinding: null, selectedGroup: null };
+    return first.kind === "dependency"
+      ? { selectedFinding: null, selectedGroup: first.group }
+      : { selectedFinding: first.finding, selectedGroup: null };
+  }, [selectedId, groupsByKey, filteredFindings, listItems]);
+
+  // Group of the advisory currently opened from a package (for the "back" link).
+  const selectedFindingGroup = useMemo(() => {
+    const key = selectedFinding ? groupKeyOf(selectedFinding) : null;
+    return key ? groupsByKey.get(key) ?? null : null;
+  }, [selectedFinding, groupsByKey]);
+
+  const overrideHint = (lockfile: string) => {
+    const name = lockfile.split(/[\\/]/).pop() ?? lockfile;
+    return name === "pnpm-lock.yaml" ? "pnpm.overrides" : name === "yarn.lock" ? "resolutions" : "overrides";
+  };
 
   return (
     <div className="app-shell">
@@ -790,15 +850,61 @@ export default function App() {
                 </div>
                 <span style={{ color: "var(--muted)", fontSize: 12 }}>
                   {t.findings}: {filteredFindings.length} / {detail.findings.length}
+                  {listItems.length !== filteredFindings.length &&
+                    ` · ${listItems.length} ${t.items}`}
                 </span>
               </div>
 
               <div className="split-view">
                 <div className="card">
-                  {filteredFindings.length === 0 ? (
+                  {listItems.length === 0 ? (
                     <div className="empty-state">{t.noFindings}</div>
                   ) : (
-                    filteredFindings.map((f) => (
+                    listItems.map((item) => {
+                      if (item.kind === "dependency") {
+                        const g = item.group;
+                        const isSelected =
+                          selectedGroup?.key === g.key || selectedFindingGroup?.key === g.key;
+                        const newCount = g.findings.filter((f) => f.diff_status === "new").length;
+                        return (
+                          <div
+                            key={g.key}
+                            className={`finding-row ${isSelected ? "selected" : ""}`}
+                            onClick={() => {
+                              setSelectedId(g.key);
+                              setRawLines(null);
+                            }}
+                          >
+                            <div className="badges">
+                              <span className={`badge sev-${g.maxSeverity}`}>{g.maxSeverity}</span>
+                              <span className="badge badge-neutral">
+                                {g.findings.length} {t.advisories}
+                              </span>
+                              {g.isDev === true && (
+                                <span className="badge badge-neutral">{t.devBadge}</span>
+                              )}
+                              {newCount > 0 && (
+                                <span className="badge badge-neutral">
+                                  new{newCount < g.findings.length ? ` ×${newCount}` : ""}
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontWeight: 600 }}>
+                              {g.packageName}@{g.version}
+                            </div>
+                            <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                              {g.lockfile}
+                              {g.isDirect === true
+                                ? ` · ${t.directDep}`
+                                : g.isDirect === false
+                                  ? ` · ${t.transitiveDep}`
+                                  : ""}
+                            </div>
+                          </div>
+                        );
+                      }
+                      const f = item.finding;
+                      return (
                       <div
                         key={f.id}
                         className={`finding-row ${selectedFinding?.id === f.id ? "selected" : ""}`}
@@ -826,15 +932,48 @@ export default function App() {
                           {f.location.line_start ? `:${f.location.line_start}` : ""}
                         </div>
                       </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
 
                 <div className="card">
-                  {!selectedFinding ? (
+                  {selectedGroup ? (
+                    <DependencyGroupDetail
+                      group={selectedGroup}
+                      t={t}
+                      overrideHint={overrideHint(selectedGroup.lockfile)}
+                      onOpenAdvisory={(id) => {
+                        setSelectedId(id);
+                        setRawLines(null);
+                      }}
+                      onApplyState={(state) =>
+                        void handleUpdateGroupState(
+                          selectedGroup.findings.filter((f) =>
+                            state === "open" ? f.user_state !== "open" : f.user_state === "open"
+                          ),
+                          state
+                        )
+                      }
+                    />
+                  ) : !selectedFinding ? (
                     <div className="empty-state">{t.selectFindingHint}</div>
                   ) : (
                     <>
+                      {selectedFindingGroup && (
+                        <button
+                          type="button"
+                          className="link-button"
+                          onClick={() => {
+                            setSelectedId(selectedFindingGroup.key);
+                            setRawLines(null);
+                          }}
+                        >
+                          ← {t.backToPackage}: {selectedFindingGroup.packageName}@
+                          {selectedFindingGroup.version} ({selectedFindingGroup.findings.length}{" "}
+                          {t.advisories})
+                        </button>
+                      )}
                       <div className="badges">
                         <span className={`badge sev-${selectedFinding.severity}`}>
                           {selectedFinding.severity}
@@ -1232,5 +1371,142 @@ export default function App() {
         </div>
       )}
     </div>
+  );
+}
+
+type UiStrings = (typeof strings)[Lang];
+
+/** Detail panel for one vulnerable package version (all its advisories). */
+function DependencyGroupDetail({
+  group,
+  t,
+  overrideHint,
+  onOpenAdvisory,
+  onApplyState,
+}: {
+  group: DependencyGroup;
+  t: UiStrings;
+  overrideHint: string;
+  onOpenAdvisory: (findingId: string) => void;
+  onApplyState: (state: UserFindingState) => void;
+}) {
+  const guidance = group.findings[0]?.guidance;
+  const usage =
+    group.isDev === true ? t.devOnly : group.isDev === false ? t.shipsToProd : t.devProdUnknown;
+  const directness =
+    group.isDirect === true ? t.directDep : group.isDirect === false ? t.transitiveDep : "";
+  const allOpen = group.findings.every((f) => f.user_state === "open");
+
+  return (
+    <>
+      <div className="badges">
+        <span className={`badge sev-${group.maxSeverity}`}>{group.maxSeverity}</span>
+        <span className="badge badge-neutral">sh.dependency.vulnerable</span>
+        <span className="badge badge-neutral">osv</span>
+      </div>
+
+      <h3 style={{ margin: "6px 0" }}>
+        {group.packageName}@{group.version} — {group.findings.length} {t.advisories}
+      </h3>
+      <div style={{ fontSize: 12, color: "var(--muted)" }}>
+        {group.lockfile}
+        {directness && ` · ${directness}`} · {usage}
+      </div>
+
+      {group.introducedBy.length > 0 && (
+        <div style={{ fontSize: 12, marginTop: 8 }}>
+          {t.introducedBy}:{" "}
+          <code>{group.introducedBy.map((c) => c.join(" → ")).join(" | ")}</code>
+        </div>
+      )}
+
+      <div className="section-label">{t.upgradeTo}</div>
+      {group.recommendedFix ? (
+        <div>
+          <code>{group.recommendedFix}</code>{" "}
+          {group.breakingUpgrade === true ? (
+            <span className="upgrade-warning">
+              ⚠️ {t.majorUpgradeWarn.replace("{line}", majorLine(group.version))}
+            </span>
+          ) : group.breakingUpgrade === false ? (
+            <span style={{ color: "var(--muted)" }}>— {t.sameLine}</span>
+          ) : null}
+        </div>
+      ) : (
+        <div className="upgrade-warning">{t.noFixAny}</div>
+      )}
+      {group.recommendedFix && group.unfixedCount > 0 && (
+        <div style={{ fontSize: 12, marginTop: 4 }}>
+          {t.unfixedNote.replace("{n}", String(group.unfixedCount))}
+        </div>
+      )}
+      {group.recommendedFix && group.isDirect === false && (
+        <div style={{ fontSize: 12, marginTop: 4, color: "var(--muted)" }}>
+          {t.transitiveHint.replace("{hint}", overrideHint)}
+        </div>
+      )}
+
+      <div className="section-label">{t.advisoryList}</div>
+      <table className="advisory-table">
+        <thead>
+          <tr>
+            <th>{t.colSeverity}</th>
+            <th>{t.colAdvisory}</th>
+            <th>{t.colFixed}</th>
+            <th>{t.colState}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {group.findings.map((f) => (
+            <tr key={f.id} onClick={() => onOpenAdvisory(f.id)} title={f.severity_reason}>
+              <td>
+                <span className={`badge sev-${f.severity}`}>{f.severity}</span>
+              </td>
+              <td>
+                <code>{advisoryLabel(f)}</code>
+              </td>
+              <td>
+                <code>{f.dependency_meta?.fixed_version ?? "—"}</code>
+              </td>
+              <td style={{ color: "var(--muted)" }}>
+                {f.diff_status}
+                {f.user_state !== "open" ? ` · ${f.user_state}` : ""}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {guidance && (
+        <>
+          <div className="section-label">{t.impact}</div>
+          <div>{guidance.impact}</div>
+          <div className="section-label">{t.remediation}</div>
+          <ol className="remediation-list">
+            {guidance.remediation.map((step, idx) => (
+              <li key={idx}>{step}</li>
+            ))}
+          </ol>
+        </>
+      )}
+
+      <div className="section-label">{t.applyToPackage}</div>
+      <div className="topbar-actions" style={{ flexWrap: "wrap" }}>
+        <button className="btn" onClick={() => onApplyState("resolved")}>
+          {t.markResolved}
+        </button>
+        <button className="btn" onClick={() => onApplyState("false_positive")}>
+          {t.markFalsePositive}
+        </button>
+        <button className="btn" onClick={() => onApplyState("accepted_risk")}>
+          {t.markAcceptedRisk}
+        </button>
+        {!allOpen && (
+          <button className="btn" onClick={() => onApplyState("open")}>
+            {t.reopen}
+          </button>
+        )}
+      </div>
+    </>
   );
 }

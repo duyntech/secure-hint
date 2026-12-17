@@ -8,7 +8,13 @@ const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), 
   version: string;
 };
 
+// On Windows, a lower-case drive letter in the working directory (e.g. "d:\secure-hint")
+// makes Vite's HTML inline-proxy cache miss ("No matching HTML proxy module found"), which
+// breaks `npm run build` / `tauri build`. Normalize the drive letter for the project root.
+const root = process.cwd().replace(/^[a-z]:/, (drive) => drive.toUpperCase());
+
 export default defineConfig({
+  root,
   plugins: [react()],
   clearScreen: false,
   define: {

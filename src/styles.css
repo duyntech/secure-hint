@@ -638,3 +638,41 @@ select:focus {
   font-size: 12px;
   min-height: 180px;
 }
+
+/* Dependency group detail */
+.advisory-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.advisory-table th,
+.advisory-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.advisory-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+.advisory-table tbody tr {
+  cursor: pointer;
+}
+.advisory-table tbody tr:hover {
+  background: var(--panel-alt);
+}
+.upgrade-warning {
+  color: #9a3412;
+}
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  margin-bottom: 8px;
+  color: var(--brand-900);
+  font-size: 12px;
+  cursor: pointer;
+}
+.link-button:hover {
+  text-decoration: underline;
+}
