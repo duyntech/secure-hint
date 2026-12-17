@@ -11,7 +11,15 @@ pub struct OpengrepFinding {
     pub start_line: usize,
     pub end_line: usize,
     pub message: String,
+    /// Hard-coded secret literal captured by rules that bind `$LIT` (e.g.
+    /// `sh.config.secret-hardcoded-fallback`). Held in memory only so the redactor can mask
+    /// it; never serialized.
+    #[serde(skip_serializing, default)]
+    pub secret_literal: Option<String>,
 }
+
+/// Rules whose `$LIT` metavariable is a secret value that must be redacted.
+const SECRET_LITERAL_RULES: &[&str] = &["sh.config.secret-hardcoded-fallback"];
 
 pub async fn run_opengrep(
     config: &ScanConfig,
@@ -159,12 +167,22 @@ pub async fn run_opengrep(
             if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&raw) {
                 if let Some(results) = val.get("results").and_then(|v| v.as_array()) {
                     for r in results {
-                        findings.push(OpengrepFinding {
-                            check_id: r
-                                .get("check_id")
+                        let check_id = r
+                            .get("check_id")
+                            .and_then(|x| x.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let secret_literal = if SECRET_LITERAL_RULES.iter().any(|id| check_id.contains(id)) {
+                            r.pointer("/extra/metavars/$LIT/abstract_content")
                                 .and_then(|x| x.as_str())
-                                .unwrap_or("")
-                                .to_string(),
+                                .filter(|s| !s.is_empty())
+                                .map(String::from)
+                        } else {
+                            None
+                        };
+                        findings.push(OpengrepFinding {
+                            secret_literal,
+                            check_id,
                             path: r
                                 .get("path")
                                 .and_then(|x| x.as_str())

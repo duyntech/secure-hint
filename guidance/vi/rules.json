@@ -77,6 +77,16 @@
       "Ghi chi tiết stack trace vào log phía server."
     ]
   },
+  "sh.config.secret-hardcoded-fallback": {
+    "title": "Biến môi trường chứa secret có giá trị mặc định viết cứng",
+    "impact": "Nếu biến không được đặt trên production, ứng dụng vẫn chạy với giá trị đã commit trong repo. Với JWT/signing secret, bất kỳ ai đọc được mã nguồn đều tự tạo được token hợp lệ; với khóa mã hóa, dữ liệu được bảo vệ bằng một khóa ai cũng biết.",
+    "remediation": [
+      "Bỏ giá trị mặc định viết cứng cho secret (không dùng `?? '...'` / `|| '...'`).",
+      "Đọc và kiểm tra các secret bắt buộc một lần lúc khởi động (trong một module config) và fail-fast — throw, không cho ứng dụng khởi động — khi thiếu hoặc vẫn là giá trị dev/mẫu trên production.",
+      "Để giá trị dùng cho môi trường dev trong file .env cục bộ đã được gitignore, không viết vào mã nguồn.",
+      "Nếu giá trị mặc định từng được dùng ở môi trường đã deploy, hãy thay secret thật và vô hiệu hóa các token/phiên đã ký bằng giá trị đó."
+    ]
+  },
   "sh.js.dangerously-set-inner-html": {
     "title": "Hiển thị HTML động qua dangerouslySetInnerHTML",
     "impact": "Nếu dữ liệu từ người dùng hoặc nguồn ngoài đi vào dangerouslySetInnerHTML mà chưa được làm sạch, kẻ tấn công có thể chèn mã JavaScript độc hại (XSS).",

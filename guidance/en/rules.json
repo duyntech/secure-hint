@@ -77,6 +77,16 @@
       "Log full stack traces only on the server side."
     ]
   },
+  "sh.config.secret-hardcoded-fallback": {
+    "title": "Secret environment variable falls back to a hard-coded value",
+    "impact": "If the variable is not set in production, the app keeps running with a value that is committed in the repository. For a JWT/signing secret, anyone who can read the code can forge valid tokens; for encryption keys, data is protected by a publicly known key.",
+    "remediation": [
+      "Remove the hard-coded fallback for secrets (no `?? '...'` / `|| '...'`).",
+      "Read and validate required secrets once at startup (a config module) and fail fast — throw and refuse to start — when they are missing or still equal to a dev/placeholder value in production.",
+      "Keep development defaults out of source: use a local, gitignored .env file instead.",
+      "If the fallback value was ever used in a deployed environment, rotate the real secret and invalidate tokens/sessions signed with it."
+    ]
+  },
   "sh.js.dangerously-set-inner-html": {
     "title": "Dynamic HTML rendered via dangerouslySetInnerHTML",
     "impact": "If untrusted or user-controlled data reaches dangerouslySetInnerHTML without sanitization, attackers can inject malicious JavaScript (Cross-Site Scripting / XSS).",

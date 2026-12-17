@@ -211,7 +211,8 @@ pub async fn run_scan(
             line_start: if og.start_line > 0 { Some(og.start_line) } else { None },
             line_end: if og.end_line > 0 { Some(og.end_line) } else { None },
             secret_col_span: None,
-            raw_secret_value: None,
+            // Hard-coded fallback secrets: mask the literal in the stored snippet.
+            raw_secret_value: og.secret_literal,
             redact_env_rhs: false,
             hint: None,
             dependency_meta: None,
@@ -408,6 +409,8 @@ fn opengrep_rule_defaults(check_id: &str) -> (Category, Severity, Confidence) {
     if check_id.contains("sh.supabase.service-role-client") {
         (Category::Secret, Severity::Critical, Confidence::NeedsReview)
     } else if check_id.contains("sh.cors.wildcard-credentials") {
+        (Category::Config, Severity::High, Confidence::NeedsReview)
+    } else if check_id.contains("sh.config.secret-hardcoded-fallback") {
         (Category::Config, Severity::High, Confidence::NeedsReview)
     } else if check_id.contains("sh.debug.stacktrace-response") {
         (Category::Config, Severity::Medium, Confidence::NeedsReview)

@@ -67,8 +67,23 @@ pub fn redact_snippet(
     // Layer 1a: Gitleaks exact column-span redaction (no 4-char prefix for Gitleaks)
     if source == Source::Gitleaks {
         if let Some((start_col, end_col)) = secret_col_span {
-            if let Some(first_line) = processed.first_mut() {
-                *first_line = redact_column_span(first_line, start_col, end_col);
+            if processed.len() <= 1 {
+                if let Some(first_line) = processed.first_mut() {
+                    *first_line = redact_column_span(first_line, start_col, end_col);
+                }
+            } else {
+                // Multi-line match (e.g. `const KEY =\n  '<secret>';` or a PEM block):
+                // Gitleaks' EndColumn refers to the *last* match line, and the snippet may be
+                // truncated (max 5 lines), so redact from StartColumn to the end of the first
+                // line and every following snippet line entirely (keeping indentation).
+                processed[0] = redact_column_span(&processed[0], start_col, usize::MAX);
+                for line in processed.iter_mut().skip(1) {
+                    let indent_len = line.len() - line.trim_start().len();
+                    if line.trim().is_empty() {
+                        continue;
+                    }
+                    *line = format!("{}{}", &line[..indent_len], REDACTED_MARKER);
+                }
             }
         }
     }
@@ -164,6 +179,26 @@ fn redact_column_span(line: &str, start_col_1based: usize, end_col_1based: usize
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gitleaks_multi_line_match_redacts_value_on_following_lines() {
+        let value = ["0123456789abcdef", "0123456789abcdef"].concat();
+        let lines = vec![
+            "export const DEV_KEY_HEX =".to_string(),
+            format!("  '{value}';"),
+        ];
+        let out = redact_snippet(&lines, Source::Gitleaks, Some((14, 20)), None, false);
+        assert!(!out.contains(&value), "raw value leaked: {out}");
+        assert!(out.starts_with("export const "));
+        assert!(out.contains("\n  ***REDACTED***"));
+    }
+
+    #[test]
+    fn gitleaks_single_line_match_keeps_surrounding_code() {
+        let lines = vec!["const k = 'abcd1234wxyz';".to_string()];
+        let out = redact_snippet(&lines, Source::Gitleaks, Some((11, 24)), None, false);
+        assert_eq!(out, "const k = ***REDACTED***;");
+    }
 
     #[test]
     fn redacts_env_rhs_even_for_plain_password() {
